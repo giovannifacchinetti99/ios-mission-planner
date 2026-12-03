@@ -85,7 +85,8 @@ class PortState:
 
 
 def port_state(relative_state, body_to_lvlh, body_rate_relative, chief_port_position, chief_port_axis,
-               deputy_port_position_body, deputy_port_axis_body, deputy_roll_axis_body, basis=None):
+               deputy_port_position_body, deputy_port_axis_body, deputy_roll_axis_body, basis=None,
+               chief_port_velocity=None, chief_rate=None):
     """
     Relative state of the two docking ports, from the relative state of
     the centers of mass and the attitude of the deputy.
@@ -115,6 +116,10 @@ def port_state(relative_state, body_to_lvlh, body_rate_relative, chief_port_posi
     basis : tuple, optional
         Result of approach_basis(chief_port_axis), to avoid recomputing
         it at every call.
+    chief_port_velocity, chief_rate : array_like, shape (3,), optional
+        Velocity of the port of the chief [m/s] and angular velocity of
+        the chief [rad/s], both with respect to the LVLH frame in LVLH
+        axes, for a chief that turns; by default it is at rest.
 
     Returns
     -------
@@ -131,6 +136,12 @@ def port_state(relative_state, body_to_lvlh, body_rate_relative, chief_port_posi
 
     offset = relative_state[:3] + arm - np.asarray(chief_port_position, dtype=float)
     velocity = relative_state[3:] + arm_velocity
+    angular_rate = norm3(body_rate_relative)
+    if chief_port_velocity is not None:
+        velocity = velocity - np.asarray(chief_port_velocity, dtype=float)
+    if chief_rate is not None:
+        relative_rate = body_to_lvlh @ np.asarray(body_rate_relative, dtype=float) - np.asarray(chief_rate, dtype=float)
+        angular_rate = norm3(relative_rate)
 
     deputy_axis = body_to_lvlh @ np.asarray(deputy_port_axis_body, dtype=float)
     axis_misalignment = np.arccos(min(1.0, max(-1.0, -(deputy_axis @ axis))))
@@ -145,7 +156,7 @@ def port_state(relative_state, body_to_lvlh, body_rate_relative, chief_port_posi
         lateral_velocity=np.array([velocity @ lateral_1, velocity @ lateral_2]),
         axis_misalignment=float(axis_misalignment),
         roll_misalignment=float(roll_misalignment),
-        angular_rate=norm3(body_rate_relative),
+        angular_rate=float(angular_rate),
     )
 
 

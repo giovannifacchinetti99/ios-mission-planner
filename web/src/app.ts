@@ -12,7 +12,7 @@ import { quaternionAt, scalarAt, TimeIndex, vectorAt } from './replay/sampler';
 import { Aids } from './scene/aids';
 import { CampaignView, OUTCOME_COLORS } from './scene/campaign';
 import { EarthSystem, type EarthTextureUrls } from './scene/earth';
-import { buildChief, buildDeputy, buildGhost, createMaterials, type ChiefModel, type DeputyModel, type Materials } from './scene/spacecraft';
+import { buildChief, buildChiefGhost, buildDeputy, buildGhost, createMaterials, type ChiefModel, type DeputyModel, type Materials } from './scene/spacecraft';
 import { clear, copyText, el, formatClock, formatDistance, formatNumber, formatSpeed, hideTooltip } from './ui/dom';
 import { editorPage, galleryPage, infoPage, loadReference, Modal, statusBadge, type GalleryEntry } from './ui/panels';
 import { PlotPanel, REFERENCE, SERIES, type PlotSpec } from './ui/plots';
@@ -55,6 +55,7 @@ export class App {
   private deputy: DeputyModel | null = null;
   private ghost: THREE.Group | null = null;
   private plumeArrow: THREE.ArrowHelper | null = null;
+  private chiefGhost: THREE.Group | null = null;
   private aids: Aids | null = null;
   private campaign: CampaignView | null = null;
   private trajectoryExtent = 100;
@@ -206,12 +207,13 @@ export class App {
 
     ui.labels = el('div', { class: 'labels' });
     ui.reticle = el('div', { class: 'reticle' });
+    ui.keypoints = el('canvas', { class: 'keypoints' });
     ui.readout = el('div', { class: 'camera-readout' });
     ui.message = el('div', { class: 'message' });
     ui.loading = el('div', { class: 'loading', text: 'Loading...' });
     ui.credits = el('div', { class: 'credits', text: 'Earth: NASA Blue Marble, Black Marble, VIIRS/MODIS via GIBS' });
     ui.toast = el('div', { class: 'panel toast' });
-    root(this.root, ui.labels, ui.reticle, ui.readout, ui.credits, ui.toast, this.modal.element, ui.message, ui.loading);
+    root(this.root, ui.labels, ui.keypoints, ui.reticle, ui.readout, ui.credits, ui.toast, this.modal.element, ui.message, ui.loading);
 
     window.addEventListener('keydown', (event) => {
       if (this.modal.isOpen || (event.target as HTMLElement).closest('input, textarea, select')) return;
@@ -446,6 +448,7 @@ export class App {
     this.chief = this.deputy = null;
     this.ghost = null;
     this.plumeArrow = null;
+    this.chiefGhost = null;
     this.aids = null;
     this.campaign = null;
   }
@@ -485,7 +488,8 @@ export class App {
     const header = replay.header;
     const names = ['t', 'phase', 'rel_pos', 'att', 'att_cmd', 'est_pos', 'est_cov', 'est_std', 'thrust', 'sun', 'illum', 'eclipse',
       'chief_eci', 'port_axial', 'port_lateral', 'port_closing', 'att_err', 'att_knowledge_err', 'dv', 'wheel_h', 'meas_valid',
-      'rel_vel', 'chief_att', 'capture_stroke', 'capture_force', 'plume_force', 'plume_pressure'];
+      'rel_vel', 'chief_att', 'capture_stroke', 'capture_force', 'plume_force', 'plume_pressure',
+      'chief_att_est', 'pose_pixels'];
     this.ch = {};
     for (const name of names) this.ch[name] = replay.channels.get(name);
     const t = this.ch.t!.data as Float64Array;
@@ -493,6 +497,11 @@ export class App {
     this.t0 = this.index.start;
     this.t1 = this.index.end;
 
+    if (this.ch.chief_att_est && header.geometry) {
+      this.chiefGhost = buildChiefGhost(header.geometry.chief);
+      this.chiefGhost.visible = false;
+      this.content.add(this.chiefGhost);
+    }
     if (this.ch.plume_force) {
       this.plumeArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xff9b4a, 0.25, 0.14);
       this.plumeArrow.visible = false;
@@ -951,7 +960,9 @@ export class App {
       const valid = ch.meas_valid ? ch.meas_valid.data[k] === 1 : true;
       if (this.deputy) {
         const from = this.deputy.sensorFront.clone().applyQuaternion(this.deputyQuaternion).add(this.deputyPosition);
-        const target = this.replay!.header.geometry?.chief?.target_position as number[] | undefined;
+        // a cooperative chief carries a target; at a tumbling one the sensor tracks its center
+        const tumbling = Boolean(this.replay!.header.geometry?.tumbling);
+        const target = tumbling ? undefined : this.replay!.header.geometry?.chief?.target_position as number[] | undefined;
         const to = target ? lvlhToScene(target[0], target[1], target[2]) : new THREE.Vector3();
         if (this.chief && ch.chief_att) to.applyQuaternion(this.chief.group.quaternion.clone().multiply(LVLH_TO_SCENE_Q.clone().invert()));
         this.aids.setLineOfSight(from, to, valid, this.layers.sensor && this.range < 400 && this.mode !== 'port');
@@ -981,6 +992,13 @@ export class App {
         }
       }
     }
+    if (this.chiefGhost && ch.chief_att_est) {
+      const q = quaternionAt(ch.chief_att_est, k, 0, s.q);
+      const known = Number.isFinite(q[0]);
+      this.chiefGhost.visible = known && this.layers.estimate && this.mode !== 'port';
+      if (known) bodyToSceneQuaternion(q, this.chiefGhost.quaternion);
+    }
+    this.drawKeypoints(k);
     if (this.plumeArrow && ch.plume_force) {
       const force = vectorAt(ch.plume_force, k, 0, [0, 0, 0], 3);
       const magnitude = Math.hypot(force[0], force[1], force[2]);
@@ -1031,6 +1049,19 @@ export class App {
     if (ch.plume_force) {
       const force = vectorAt(ch.plume_force, k, 0, [0, 0, 0], 3);
       rows.push(['Plume on target', `${(1000 * Math.hypot(force[0], force[1], force[2])).toFixed(1)} mN`]);
+    }
+    if (ch.chief_att && ch.chief_att_est) {
+      const a = quaternionAt(ch.chief_att, k, f, [0, 0, 0, 1]), b = quaternionAt(ch.chief_att_est, k, 0, [0, 0, 0, 1]);
+      if (Number.isFinite(b[0])) {
+        const dot = Math.min(Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]), 1);
+        rows.push(['Target attitude error', `${(2 * Math.acos(dot) * 180 / Math.PI).toFixed(2)}°`]);
+      } else rows.push(['Target attitude', 'not yet estimated']);
+    }
+    if (ch.pose_pixels) {
+      const count = ch.pose_pixels.shape[1];
+      let seen = 0;
+      for (let j = 0; j < count; j++) if (Number.isFinite(ch.pose_pixels.data[(k * count + j) * 2])) seen++;
+      rows.push(['Keypoints detected', `${seen} of ${count}`]);
     }
 
     const hud = this.ui.hud;
@@ -1086,6 +1117,32 @@ export class App {
     this.ui.hud.append(pill, table, el('div', { class: 'small muted', style: 'margin-top:6px',
       text: 'Coarse samples of each run; ask for the full replay of a run in the panel on the right.' }));
     void hideTooltip;
+  }
+
+  /** The keypoints that the camera detected, over the sensor view. */
+  private drawKeypoints(k: number): void {
+    const canvas = this.ui.keypoints as HTMLCanvasElement;
+    const pixels = this.ch.pose_pixels;
+    const camera = this.replay?.header.geometry?.pose_camera as { width: number; height: number } | undefined;
+    const show = this.mode === 'port' && pixels && camera;
+    canvas.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const width = this.root.clientWidth, height = this.root.clientHeight;
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    const g = canvas.getContext('2d')!;
+    g.clearRect(0, 0, width, height);
+    const count = pixels.shape[1];
+    // a square image whose vertical field of view is the one of the view
+    const scale = (height / 2) / (camera.height / 2);
+    g.strokeStyle = 'rgba(120,255,160,0.9)';
+    g.lineWidth = 1.5;
+    for (let j = 0; j < count; j++) {
+      const u = pixels.data[(k * count + j) * 2], v = pixels.data[(k * count + j) * 2 + 1];
+      if (!Number.isFinite(u)) continue;
+      const x = width / 2 + (u - camera.width / 2) * scale, y = height / 2 + (v - camera.height / 2) * scale;
+      g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(x - 8, y); g.lineTo(x - 5, y); g.moveTo(x + 5, y); g.lineTo(x + 8, y); g.stroke();
+    }
   }
 
   private placeCamera(): void {

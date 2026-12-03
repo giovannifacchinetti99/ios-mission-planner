@@ -26,6 +26,7 @@ from ios_mission_planner.gnc.mission_manager import PHASE_LABELS, Phase
 from ios_mission_planner.illumination.sun import julian_date_from_datetime
 from ios_mission_planner.replay.container import Channel, Replay
 from ios_mission_planner.replay.provenance import provenance
+from ios_mission_planner.gnc.pose import PinholeCamera, chief_keypoints
 from ios_mission_planner.sim.plume import pairs_layout
 from ios_mission_planner.sim.serialization import config_hash, config_to_dict
 
@@ -310,7 +311,16 @@ def geometry(config):
 
     chief, deputy = config.chief, config.deputy
     sensors = deputy.sensors
+    camera = PinholeCamera.from_sensor(sensors.relative_position_body, sensors.relative_boresight_body,
+                                       deputy.roll_axis_body, np.deg2rad(sensors.relative_fov_half_angle_deg),
+                                       sensors.pose_image_size)
     return {
+        "tumbling": bool(np.any(np.asarray(chief.angular_velocity, dtype=float) != 0.0)),
+        "pose_camera": {"focal": float(camera.focal), "width": int(camera.width), "height": int(camera.height),
+                        "position_body": camera.position_body.tolist(),
+                        "body_to_camera": camera.body_to_camera.tolist()},
+        "keypoints": chief_keypoints(chief.shape, chief.port_position, chief.port_axis,
+                                     chief.target_position).tolist(),
         "chief": {
             **_shape(chief.shape),
             "port_position": np.asarray(chief.port_position, dtype=float).tolist(),
@@ -438,6 +448,18 @@ def replay_from_result(result, title=None, description=None, far_step=5, near_ra
         )
     if result.illumination is not None:
         data["illum"] = Channel(take(result.illumination), "", "fraction of the solar disc visible")
+    if getattr(result, "chief_attitude", None) is not None:
+        data["chief_att"] = Channel(quaternions_from_matrices(result.chief_attitude[index]).astype(np.float32), "",
+                                    "true attitude of the chief, body to LVLH, (x, y, z, w)")
+        estimate = result.chief_attitude_estimate[index]
+        known = ~np.isnan(estimate[:, 0, 0])
+        quaternions = np.full((len(index), 4), np.nan)
+        if known.any():
+            quaternions[known] = quaternions_from_matrices(estimate[known])
+        data["chief_att_est"] = Channel(quaternions.astype(np.float32), "",
+                                        "estimated attitude of the chief (not-a-number before the first estimate)")
+        data["pose_pixels"] = Channel(result.pose_pixels[index].astype(np.float32), "px",
+                                      "keypoints of the chief detected by the camera, see header keypoints")
     if result.plume_force is not None:
         data["plume_force"] = Channel(take(result.plume_force), "N", "force of the plumes on the chief, LVLH")
         data["plume_pressure"] = Channel(take(result.plume_pressure), "Pa", "largest plume pressure on the chief")

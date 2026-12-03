@@ -115,6 +115,13 @@ class SensorConfig:
     # mounting error of the relative sensor, as a rotation vector [rad];
     # unknown to the on-board software
     relative_misalignment: np.ndarray = _array(0.0, 0.0, 0.0)
+    # the camera that measures the pose of a tumbling chief (gnc.pose):
+    # error and loss of the detected keypoints, reach and rate
+    pose_pixel_std: float = 1.0               # [px]
+    pose_dropout: float = 0.05
+    pose_max_range: float = 40.0              # [m]
+    pose_period: float = 1.0                  # [s]
+    pose_image_size: int = 1024               # [px]
 
 
 @dataclass

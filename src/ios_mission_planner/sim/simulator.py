@@ -22,6 +22,8 @@ from ios_mission_planner.gnc.guidance import command_rate, pointing_quaternion
 from ios_mission_planner.gnc.mission_manager import PHASE_LABELS, MissionManager, Phase
 from ios_mission_planner.gnc.navigation import RelativeNavigationFilter, relative_position_from_measurement
 from ios_mission_planner.gnc.far_range import inertial_to_relative
+from ios_mission_planner.gnc.pose import PinholeCamera, PoseCamera, chief_keypoints
+from ios_mission_planner.gnc.target_attitude import TargetAttitudeFilter
 from ios_mission_planner.gnc.sensors import GnssReceiver, Gyro, RelativeSensor, StarTracker
 from ios_mission_planner.illumination.eclipse import illumination_fraction, in_eclipse
 from ios_mission_planner.illumination.lighting import port_lighting_timeline
@@ -108,6 +110,13 @@ class SimulationResult:
         only when plume impingement is simulated.
     plume_pressure : numpy.ndarray or None
         Largest pressure of the plumes on the surface of the chief [Pa].
+    chief_attitude, chief_attitude_estimate : numpy.ndarray, shape (n, 3, 3), or None
+        True and estimated rotation from the body of a tumbling chief to
+        LVLH (not-a-number before the first estimate); None for a
+        cooperative chief.
+    pose_pixels : numpy.ndarray, shape (n, k, 2), or None
+        Pixels of the keypoints of the chief detected by the pose camera
+        at each step, not-a-number when not detected.
     capture : ios_mission_planner.sim.capture.CaptureResult or None
         What happened after first contact, when capture is simulated;
         its times count from first contact, at contact_time.
@@ -180,6 +189,9 @@ class SimulationResult:
     plume_pressure: np.ndarray = None
     capture: object = None
     contact_time: float = None
+    chief_attitude: np.ndarray = None
+    chief_attitude_estimate: np.ndarray = None
+    pose_pixels: np.ndarray = None
 
     @property
     def duration(self):
@@ -312,7 +324,7 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         deputy.roll_axis_body, start_hold=config.initial.start_hold, lighting_check=lighting_check,
         far_range=config.far_range, mu=env.mu,
     )
-    axis, lateral_2 = manager.axis, manager.lateral_2
+    axis = manager.axis
 
     # the true geometry of the chief differs from the nominal one, known on
     # board, by its attitude error; the true sensor axes differ from the
@@ -327,6 +339,23 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
     sensor_rotation = quaternion_to_rotation_matrix(
         rotation_vector_to_quaternion(sensors_cfg.relative_misalignment)
     )
+    nominal_basis = (manager.axis, manager.lateral_1, manager.lateral_2)
+
+    # a tumbling chief: its attitude comes from the truth model, the deputy
+    # measures it with a camera and estimates its rotation, and the near
+    # hold and the final approach ride on its port
+    tumbling = chief_tumbles(config)
+    if tumbling:
+        pose_camera = PoseCamera(
+            PinholeCamera.from_sensor(sensors_cfg.relative_position_body, sensors_cfg.relative_boresight_body,
+                                      deputy.roll_axis_body, np.deg2rad(sensors_cfg.relative_fov_half_angle_deg),
+                                      sensors_cfg.pose_image_size),
+            chief_keypoints(chief.shape, chief.port_position, chief.port_axis, chief.target_position),
+            0.5 * np.asarray(chief.shape.body_size, dtype=float), sensors_cfg.pose_pixel_std,
+            sensors_cfg.pose_dropout, sensors_cfg.pose_max_range,
+        )
+        target_filter = TargetAttitudeFilter()
+        pose_steps = max(1, int(round(sensors_cfg.pose_period / dt)))
 
     # ------------------------------------------------------------------
     # initial true state
@@ -354,12 +383,14 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
 
     def boresight_direction(position):
         if manager.pointing_mode == "port":
-            return -axis
-        line = np.asarray(chief.target_position) - position
+            return -manager.port_directions()[0]
+        # at a tumbling chief the sensor tracks its center
+        line = (np.zeros(3) if tumbling else np.asarray(chief.target_position)) - position
         return line / np.sqrt(line @ line)
 
     q_command = pointing_quaternion(
-        lvlh.T, boresight_direction(relative[:3]), lateral_2, deputy.port_axis_body, deputy.roll_axis_body,
+        lvlh.T, boresight_direction(relative[:3]), manager.port_directions()[1], deputy.port_axis_body,
+        deputy.roll_axis_body,
     )
     quaternion = quaternion_multiply(q_command, rotation_vector_to_quaternion(initial.attitude_error))
     body_rate = quaternion_to_rotation_matrix(quaternion) @ (lvlh_rate * lvlh[2]) + initial.body_rate
@@ -451,6 +482,10 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         "chief_state": np.zeros((n_max, 6)), "relative_position_covariance": np.zeros((n_max, 3, 3)),
         "illumination": np.zeros(n_max),
     }
+    if tumbling:
+        log["chief_attitude"] = np.zeros((n_max, 3, 3))
+        log["chief_attitude_estimate"] = np.full((n_max, 3, 3), np.nan)
+        log["pose_pixels"] = np.full((n_max, len(pose_camera.keypoints), 2), np.nan)
     plumes = bool(thr.plume_impingement)
     if plumes:
         layout = pairs_layout(deputy.shape.body_size)
@@ -514,9 +549,20 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         body_to_lvlh = lvlh @ inertial_to_body.T
         rate_relative = body_rate - inertial_to_body @ (lvlh_rate * lvlh[2])
 
+        chief_rate_body = chief_rate_lvlh = chief_port_velocity = None
+        if tumbling:
+            chief_rotation = lvlh @ quaternion_to_rotation_matrix(truth.chief_quaternion).T
+            chief_rate_body = truth.chief_body_rate - chief_rotation.T @ np.array([0.0, 0.0, lvlh_rate])
+            chief_rate_lvlh = chief_rotation @ chief_rate_body
+            true_port_position = chief_rotation @ np.asarray(chief.port_position, dtype=float)
+            true_port_axis = chief_rotation @ np.asarray(chief.port_axis, dtype=float)
+            true_basis = tuple(chief_rotation @ direction for direction in nominal_basis)
+            chief_port_velocity = np.cross(chief_rate_lvlh, true_port_position)
+
         ports = port_state(
             relative, body_to_lvlh, rate_relative, true_port_position, true_port_axis,
             deputy.port_position_body, deputy.port_axis_body, deputy.roll_axis_body, basis=true_basis,
+            chief_port_velocity=chief_port_velocity, chief_rate=chief_rate_lvlh,
         )
 
         # ------------------------------ contact
@@ -527,7 +573,8 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
             contact = assess_contact(contact_state, config.docking_limits)
             contact_inputs = (t - (1.0 - fraction) * dt,
                               previous_relative + fraction * (relative - previous_relative),
-                              body_to_lvlh.copy(), rate_relative.copy(), truth.mass)
+                              body_to_lvlh.copy(), rate_relative.copy(), truth.mass, chief_rotation.copy(),
+                              np.zeros(3) if chief_rate_body is None else chief_rate_body.copy())
             if manager.phase != Phase.FINAL_APPROACH:
                 outcome = COLLISION
             else:
@@ -544,18 +591,48 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         valid = False
         outage = active(failures.sensor_outage_start, failures.sensor_outage_duration, t)
         if k % relative_steps == 0 and not outage:
-            target_body = body_to_lvlh.T @ (true_target_position - relative[:3])
+            # a cooperative chief carries a target; at a tumbling one the
+            # sensor tracks the center of the chief
+            tracked = np.zeros(3) if tumbling else true_target_position
+            target_body = body_to_lvlh.T @ (tracked - relative[:3])
             measurement = relative_sensor.measure(
                 target_body, rng, misalignment=sensor_rotation,
             )
             if measurement is not None:
                 measured_position, covariance = relative_position_from_measurement(
                     measurement, relative_sensor.position_body, estimated_body_to_lvlh,
-                    chief.target_position, attitude_std=sensors_cfg.star_tracker_noise_std,
+                    np.zeros(3) if tumbling else chief.target_position,
+                    attitude_std=sensors_cfg.star_tracker_noise_std,
                 )
                 valid = navigation.update(measured_position, covariance, gate=nav_cfg.innovation_gate)
                 if valid:
                     last_measurement_time = t
+
+        # the pose of a tumbling chief from the camera: its attitude for the
+        # target filter, and the relative position for the navigation
+        if tumbling and k % pose_steps == 0 and not outage:
+            camera = pose_camera.camera
+            chief_to_camera = camera.body_to_camera @ body_to_lvlh.T @ chief_rotation
+            chief_in_camera = camera.body_to_camera @ (body_to_lvlh.T @ (-relative[:3]) - camera.position_body)
+            solution, (indices, pixels) = pose_camera.measure(chief_to_camera, chief_in_camera, rng)
+            log["pose_pixels"][k, indices] = pixels
+            if solution is not None:
+                camera_to_lvlh = estimated_body_to_lvlh @ camera.body_to_camera.T
+                attitude_variance = sensors_cfg.star_tracker_noise_std**2
+                target_filter.update(
+                    camera_to_lvlh @ solution.rotation,
+                    solution.rotation.T @ solution.covariance[:3, :3] @ solution.rotation + attitude_variance * np.eye(3),
+                )
+                measured_position = -(camera_to_lvlh @ solution.translation
+                                      + estimated_body_to_lvlh @ camera.position_body)
+                distance_to_chief = np.sqrt(solution.translation @ solution.translation)
+                covariance = (camera_to_lvlh @ solution.covariance[3:, 3:] @ camera_to_lvlh.T
+                              + attitude_variance * distance_to_chief**2 * np.eye(3))
+                if navigation.update(measured_position, covariance, gate=nav_cfg.innovation_gate):
+                    valid = True
+                    last_measurement_time = t
+        if tumbling and target_filter.initialized:
+            manager.set_target_attitude(target_filter.rotation, target_filter.rate)
 
         # far from the chief, beyond the reach of the relative sensor, the
         # relative position comes from GNSS and the known orbit of the chief
@@ -605,7 +682,7 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
                     acceleration_command = acceleration_command - braking * axis
 
         q_command = pointing_quaternion(
-            lvlh.T, boresight_direction(estimate[:3]), lateral_2, deputy.port_axis_body,
+            lvlh.T, boresight_direction(estimate[:3]), manager.port_directions()[1], deputy.port_axis_body,
             deputy.roll_axis_body, previous=previous_command,
         )
         if k > 0:
@@ -722,6 +799,10 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         log["chief_state"][k] = chief_state
         log["relative_position_covariance"][k] = navigation.covariance[:3, :3]
         log["illumination"][k] = illumination_fraction(chief_state[:3], sun_km, env.r_eq)
+        if tumbling:
+            log["chief_attitude"][k] = chief_rotation
+            if target_filter.initialized:
+                log["chief_attitude_estimate"][k] = target_filter.rotation
 
         if manager.finished:
             if manager.phase == Phase.ABORT:
@@ -740,6 +821,9 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         applied_acceleration = control_body_to_lvlh @ intended / mass_estimate
         navigation.predict(applied_acceleration)
 
+        if tumbling:
+            target_filter.predict(dt)
+
         gyro_measurement = gyro.measure(0.5 * (body_rate + truth.body_rate), dt, rng)
         attitude_filter = mekf_predict(attitude_filter, gyro_measurement, dt,
                                        nav_cfg.gyro_noise_std, nav_cfg.gyro_bias_walk_std)
@@ -752,14 +836,14 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
     if contact_inputs is not None:
         contact_time = contact_inputs[0]
     if contact_inputs is not None and config.capture.enabled and outcome in (DOCKED, CONTACT_OUT_OF_LIMITS):
-        _, start, deputy_rotation, deputy_rate, deputy_mass = contact_inputs
+        _, start, deputy_rotation, deputy_rate, deputy_mass, chief_at_contact, chief_rate_at_contact = contact_inputs
         capture = simulate_capture(
             config.capture,
             CaptureBody(deputy_mass, inertia, np.asarray(deputy.port_position_body, dtype=float),
                         np.asarray(deputy.port_axis_body, dtype=float)),
             CaptureBody(chief.mass, np.asarray(chief.inertia, dtype=float),
                         np.asarray(chief.port_position, dtype=float), np.asarray(chief.port_axis, dtype=float)),
-            start[:3], start[3:], deputy_rotation, deputy_rate, chief_rotation,
+            start[:3], start[3:], deputy_rotation, deputy_rate, chief_at_contact, chief_rate_at_contact,
         )
         for when, phase, note in ((capture.latch_time, Phase.CAPTURE, "capture: latches engaged"),
                                   (capture.settle_time, Phase.RETRACTION, "capture: motion attenuated, retraction"),

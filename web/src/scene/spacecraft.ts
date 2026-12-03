@@ -482,6 +482,18 @@ export function buildDeputy(geometry: SpacecraftGeometry & Record<string, any>, 
   return { group, port, plumes, sensorFront, thrusters };
 }
 
+/** Outline of the chief at its estimated attitude: what the navigation believes. */
+export function buildChiefGhost(geometry: SpacecraftGeometry, color = 0x6ff0a8): THREE.Group {
+  const size = v3(geometry.body_size);
+  const group = new THREE.Group();
+  const material = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.8, depthWrite: false });
+  group.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x * 1.01, size.y * 1.01, size.z * 1.01)), material));
+  const axis = v3(geometry.port_axis).normalize();
+  const port = v3(geometry.port_position);
+  group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([port, port.clone().addScaledVector(axis, 2.5)]), material));
+  return group;
+}
+
 /** Outline of the deputy at another attitude: the commanded one. */
 export function buildGhost(geometry: SpacecraftGeometry, color = 0x6fe3ff): THREE.Group {
   const size = v3(geometry.body_size);

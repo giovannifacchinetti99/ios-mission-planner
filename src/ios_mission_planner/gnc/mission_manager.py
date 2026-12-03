@@ -7,6 +7,7 @@ from ios_mission_planner.dynamics.relative.cw import cw_targeting
 from ios_mission_planner.gnc.control import ApproachMPC, HoldController, tracking_weights
 from ios_mission_planner.gnc.far_range import FarRangeGuidance
 from ios_mission_planner.gnc.guidance import GlideslopeReference, plan_transfer
+from ios_mission_planner.gnc.synchronized import SynchronizedReference
 from ios_mission_planner.sim.docking import approach_basis
 
 
@@ -123,6 +124,15 @@ class MissionManager:
 
         self.hold_positions = [self.contact_position + d * axis for d in guidance.hold_distances]
 
+        # with a turning chief the port frame turns: the geometry above, in
+        # the body axes of the chief, is rotated by its estimated attitude
+        self.synchronized = False
+        self._sync = None
+        self._chief_rotation = np.eye(3)
+        self._chief_rate = np.zeros(3)
+        self._port_body = np.asarray(chief_port_position, dtype=float)
+        self._arm_body = arm
+
         period = control.translation_period
         self.hold_controllers = []
         for distance in guidance.hold_distances[:2]:
@@ -203,13 +213,15 @@ class MissionManager:
     def axial_distance(self, position):
         """Distance still to cover along the port axis before contact [m]."""
 
-        return float((np.asarray(position) - self.contact_position) @ self.axis)
+        contact, axis, _, _, _ = self.port_frame()
+        return float((np.asarray(position) - contact) @ axis)
 
     def lateral_distance(self, position):
         """Distance from the approach axis [m]."""
 
-        offset = np.asarray(position) - self.contact_position
-        return float(np.hypot(offset @ self.lateral_1, offset @ self.lateral_2))
+        contact, _, lateral_1, lateral_2, _ = self.port_frame()
+        offset = np.asarray(position) - contact
+        return float(np.hypot(offset @ lateral_1, offset @ lateral_2))
 
     # ------------------------------------------------------------------
     # sequencing
@@ -222,6 +234,47 @@ class MissionManager:
         self._burn = None
         self._braking = False
         self.events.append((t, phase, note))
+
+    def set_target_attitude(self, rotation, rate):
+        """
+        Estimated rotation from the body of a turning chief to LVLH, and its
+        angular velocity with respect to LVLH in its body axes [rad/s]: from
+        now on the near hold and the final approach ride on its port.
+        """
+
+        self.synchronized = True
+        self._chief_rotation = np.asarray(rotation, dtype=float)
+        self._chief_rate = np.asarray(rate, dtype=float)
+        if self._sync is not None:
+            self._sync.set_chief(self._chief_rotation, self._chief_rate)
+
+    def _synchronized_reference(self, distance, end_distance=None, speed=0.0):
+        reference = SynchronizedReference(self._port_body, self.axis, self._arm_body, self.lateral_2,
+                                          distance, end_distance, speed)
+        reference.set_chief(self._chief_rotation, self._chief_rate)
+        return reference
+
+    def port_frame(self):
+        """
+        Where the center of mass of the deputy is at contact, the axis and
+        the lateral directions of the port, and the velocity of the contact
+        point, in LVLH: fixed for a cooperative chief, turning with the
+        estimated attitude of a turning one.
+        """
+
+        if not self.synchronized:
+            return self.contact_position, self.axis, self.lateral_1, self.lateral_2, np.zeros(3)
+        rotation = self._chief_rotation
+        contact = rotation @ self.contact_position
+        rate = rotation @ self._chief_rate
+        return (contact, rotation @ self.axis, rotation @ self.lateral_1, rotation @ self.lateral_2,
+                np.cross(rate, contact))
+
+    def port_directions(self):
+        """Axis and second lateral direction of the port in LVLH, for the pointing of the deputy."""
+
+        _, axis, _, lateral_2, _ = self.port_frame()
+        return axis, lateral_2
 
     def set_orbit(self, chief_state):
         """Inertial state of the chief [km, km/s], known on board; needed in the far range."""
@@ -334,6 +387,8 @@ class MissionManager:
 
     def _hold(self, t, state):
         index = _HOLD_PHASES.index(self.phase)
+        if index == 2 and self.synchronized:
+            return self._synchronized_hold(t, state)
         reference = self.hold_positions[index]
         g = self.guidance
 
@@ -372,6 +427,27 @@ class MissionManager:
                 )
                 self._enter(Phase.FINAL_APPROACH, t)
 
+        return self._command
+
+    def _synchronized_hold(self, t, state):
+        """The hold at S3 on the axis of a turning port, turning with it."""
+
+        g = self.guidance
+        if self._sync is None or self._sync.speed != 0.0:
+            self._sync = self._synchronized_reference(g.hold_distances[2])
+        if self._control_due(t):
+            reference, feedforward = self._sync.horizon(self.control.translation_period, self.control.mpc_horizon, self.n)
+            self._command = self._predictive_command(self.final_mpc, state, reference, feedforward, final=False)
+
+        target = self._sync.state()
+        settled = (
+            t - self.phase_start >= g.hold_durations[2]
+            and np.linalg.norm(state[:3] - target[:3]) <= g.hold_position_tolerance[2]
+            and np.linalg.norm(state[3:] - target[3:]) <= g.hold_velocity_tolerance[2]
+        )
+        if settled and self._go_for_final(t):
+            self._sync = self._synchronized_reference(g.hold_distances[2], -g.docking_overtravel, g.docking_speed)
+            self._enter(Phase.FINAL_APPROACH, t, "synchronized with the turning port")
         return self._command
 
     def _go_for_final(self, t):
@@ -423,6 +499,11 @@ class MissionManager:
 
     def _predictive_command(self, controller, state, reference, feedforward, final):
         bound = self._constraint_offset.copy()
+        if self.synchronized:
+            # the corridor and the closing speed are written in the fixed port
+            # frame; riding on a turning port, the reference keeps the deputy
+            # on the axis and the checks of the abort logic watch the rest
+            bound[:] = 1e9
         if final:
             # during the final approach the deputy is meant to reach the port
             bound[5] += 10.0
@@ -457,6 +538,20 @@ class MissionManager:
         return self._command
 
     def _final_approach(self, t, state):
+        if self.synchronized:
+            if self._sync is None:
+                self._sync = self._synchronized_reference(self.axial_distance(state[:3]), -self.guidance.docking_overtravel,
+                                                          self.guidance.docking_speed)
+            self._sync.advance(self.dt)
+            if self._sync.arrived:
+                self._start_abort(t, "no contact at the expected position")
+                return self._abort(t)
+            if self._control_due(t):
+                reference, feedforward = self._sync.horizon(self.control.translation_period, self.control.mpc_horizon,
+                                                            self.n)
+                self._command = self._predictive_command(self.final_mpc, state, reference, feedforward, final=True)
+            return self._command
+
         self._carrot.advance(self.dt)
 
         if self._carrot.arrived:
@@ -484,7 +579,8 @@ class MissionManager:
         if self.lateral_distance(state[:3]) > allowed:
             return "outside the approach corridor"
 
-        closing_speed = -(state[3:] @ self.axis)
+        _, axis, _, _, contact_velocity = self.port_frame()
+        closing_speed = -((state[3:] - contact_velocity) @ axis)
         if closing_speed > g.abort_closing_speed_factor * (g.closing_speed_floor + g.closing_speed_slope * distance):
             return "closing speed too high"
 
@@ -519,7 +615,7 @@ class MissionManager:
     def _start_abort(self, t, reason):
         self.abort_reason = reason
         self._enter(Phase.ABORT, t, reason)
-        self._burn = self.guidance.abort_delta_v * self.axis
+        self._burn = self.guidance.abort_delta_v * self.port_frame()[1]
         self._abort_end = t + self.guidance.abort_coast_duration
         self.pointing_mode = "target"
 

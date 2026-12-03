@@ -65,7 +65,13 @@ export interface ReplayHeader {
     epoch: string; jd0: number; gmst0: number; earth_rate: number; mu: number;
     earth_radius_km: number; altitude_km: number; inclination_deg: number; raan_deg: number; mean_motion: number;
   };
-  geometry?: { chief: SpacecraftGeometry; deputy: SpacecraftGeometry & Record<string, any> };
+  geometry?: {
+    chief: SpacecraftGeometry;
+    deputy: SpacecraftGeometry & Record<string, any>;
+    tumbling?: boolean;
+    pose_camera?: { focal: number; width: number; height: number; position_body: number[]; body_to_camera: number[][] };
+    keypoints?: number[][];
+  };
   phases?: PhaseInfo[];
   events?: EventInfo[];
   hold_points?: number[][];
