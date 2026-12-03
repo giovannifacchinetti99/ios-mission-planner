@@ -33,6 +33,7 @@ PHASE_COLORS = {
     Phase.HOLD_FAR: "#8a94a0", Phase.TRANSFER: "#4c9be8", Phase.HOLD_MID: "#8a94a0",
     Phase.APPROACH: "#f0a030", Phase.HOLD_NEAR: "#8a94a0", Phase.FINAL_APPROACH: "#e8504c",
     Phase.DOCKED: "#4cc070", Phase.ABORT: "#b07ce8",
+    Phase.PHASING: "#5d6f93", Phase.HOMING: "#7fb2ff", Phase.CAPTURE: "#9be15d", Phase.RETRACTION: "#2fbf71",
 }
 
 # tolerances of a reproduction: a run repeated on another machine follows

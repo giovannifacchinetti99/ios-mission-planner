@@ -178,3 +178,36 @@ class RelativeSensor:
             range=measured_range, line_of_sight=perturbed,
             range_std=range_std, angle_std=self.angle_noise_std,
         )
+
+
+class GnssReceiver:
+    """
+    Position from a GNSS receiver: the true position with an error that
+    is correlated in time, as the error of a navigation solution is, a
+    first-order Gauss-Markov process of given standard deviation and
+    correlation time. Differencing it with the known orbit of the chief
+    gives the relative position used at far range, where the relative
+    sensor cannot see the chief.
+
+    Parameters
+    ----------
+    position_std : float
+        Standard deviation of the error, per axis [m].
+    correlation_time : float
+        [s]
+
+    Author: Giovanni Facchinetti, 2026
+    Reference: Montenbruck, Gill, Satellite Orbits, chapter 6
+    """
+
+    def __init__(self, position_std, correlation_time, rng):
+        self.position_std = position_std
+        self.correlation_time = correlation_time
+        self.error = position_std * rng.standard_normal(3)
+
+    def measure(self, position_km, dt, rng):
+        """Measured position [km] of a true one [km], dt seconds after the previous measurement."""
+
+        decay = np.exp(-dt / self.correlation_time)
+        self.error = decay * self.error + self.position_std * np.sqrt(1.0 - decay**2) * rng.standard_normal(3)
+        return np.asarray(position_km, dtype=float) + self.error * 1e-3

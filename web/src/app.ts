@@ -267,7 +267,7 @@ export class App {
   private setCamera(mode: CameraMode): void {
     this.mode = mode;
     if (mode === 'approach' || mode === 'orbit' || mode === 'overview') this.zoom = 1;
-    if (mode === 'approach') { this.azimuth = 0; this.elevation = 0.55; }
+    if (mode === 'approach') { this.azimuth = 0; this.elevation = 0.12; }
     if (mode === 'orbit') { this.azimuth = -0.4; this.elevation = 0.45; }
     for (const b of this.ui.cams.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('active', b.dataset.cam === mode);
     this.ui.reticle.style.display = mode === 'port' ? 'block' : 'none';

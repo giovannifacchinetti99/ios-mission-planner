@@ -21,7 +21,8 @@ from ios_mission_planner.gnc.control import attitude_gains, quaternion_feedback_
 from ios_mission_planner.gnc.guidance import command_rate, pointing_quaternion
 from ios_mission_planner.gnc.mission_manager import PHASE_LABELS, MissionManager, Phase
 from ios_mission_planner.gnc.navigation import RelativeNavigationFilter, relative_position_from_measurement
-from ios_mission_planner.gnc.sensors import Gyro, RelativeSensor, StarTracker
+from ios_mission_planner.gnc.far_range import inertial_to_relative
+from ios_mission_planner.gnc.sensors import GnssReceiver, Gyro, RelativeSensor, StarTracker
 from ios_mission_planner.illumination.eclipse import illumination_fraction, in_eclipse
 from ios_mission_planner.illumination.lighting import port_lighting_timeline
 from ios_mission_planner.illumination.sun import julian_date_from_datetime, sun_direction, sun_position
@@ -309,6 +310,7 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         guid_cfg, ctl_cfg, n, dt, deputy.thrusters.max_force / deputy.mass,
         chief.port_position, chief.port_axis, deputy.port_position_body, deputy.port_axis_body,
         deputy.roll_axis_body, start_hold=config.initial.start_hold, lighting_check=lighting_check,
+        far_range=config.far_range, mu=env.mu,
     )
     axis, lateral_2 = manager.axis, manager.lateral_2
 
@@ -333,10 +335,22 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
     lvlh, lvlh_rate = _lvlh_frame(chief_state)
 
     initial = config.initial
-    relative = np.concatenate([
-        manager.hold_positions[initial.start_hold] + initial.position_offset, initial.velocity_offset,
-    ])
-    deputy_state = lvlh_to_inertial(chief_state, relative * 1e-3)
+    far_range = config.far_range
+    if far_range.enabled:
+        # a circular orbit below the chief, behind it by an arc of the given length
+        radius_chief = env.r_eq + chief.altitude_km
+        elements = ClassicalElements(
+            a=radius_chief + far_range.altitude_offset_km, e=0.0, i=np.deg2rad(chief.inclination_deg),
+            raan=np.deg2rad(chief.raan_deg), argp=0.0,
+            mean_anomaly=np.deg2rad(chief.argument_of_latitude_deg) + far_range.along_track_km / radius_chief,
+        )
+        deputy_state = cartesian_state_from_elements(elements, env.mu)
+        relative = inertial_to_relative(chief_state, deputy_state)
+    else:
+        relative = np.concatenate([
+            manager.hold_positions[initial.start_hold] + initial.position_offset, initial.velocity_offset,
+        ])
+        deputy_state = lvlh_to_inertial(chief_state, relative * 1e-3)
 
     def boresight_direction(position):
         if manager.pointing_mode == "port":
@@ -387,6 +401,10 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         np.asarray(thr.center_of_mass_offset, dtype=float),
     )
     wheels = ReactionWheels(deputy.wheels.max_torque, deputy.wheels.max_momentum)
+    gnss = None
+    if far_range.enabled:
+        gnss = GnssReceiver(far_range.gnss_position_std, far_range.gnss_correlation_time, rng)
+        gnss_steps = max(1, int(round(far_range.gnss_period / dt)))
     momentum_manager = None
     if deputy.wheels.desaturation_enabled:
         momentum_manager = MomentumManager(
@@ -539,6 +557,14 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
                 if valid:
                     last_measurement_time = t
 
+        # far from the chief, beyond the reach of the relative sensor, the
+        # relative position comes from GNSS and the known orbit of the chief
+        if (gnss is not None and not valid and k % gnss_steps == 0
+                and np.sqrt(navigation.state[:3] @ navigation.state[:3]) > far_range.handover_range):
+            measured = gnss.measure(deputy_state[:3], far_range.gnss_period, rng)
+            navigation.update(lvlh @ (measured - chief_state[:3]) * 1e3,
+                              np.eye(3) * far_range.gnss_position_std**2, gate=nav_cfg.innovation_gate)
+
         estimate = navigation.state
         estimate_std = np.sqrt(np.diag(navigation.covariance))
         if active(failures.navigation_velocity_bias_start, failures.navigation_velocity_bias_duration, t):
@@ -559,6 +585,7 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
 
         # ------------------------------ guidance and control
         attitude_error_estimate = quaternion_to_rotation_vector(quaternion_error(control_attitude, previous_command))
+        manager.set_orbit(chief_state)
         acceleration_command = manager.update(
             t, estimate, estimate_std[:3], t - last_measurement_time,
             np.sqrt(attitude_error_estimate @ attitude_error_estimate), applied_acceleration,

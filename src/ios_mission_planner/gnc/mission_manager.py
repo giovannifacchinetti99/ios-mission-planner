@@ -5,6 +5,7 @@ import numpy as np
 from ios_mission_planner.dynamics.attitude.determination import triad_attitude
 from ios_mission_planner.dynamics.relative.cw import cw_targeting
 from ios_mission_planner.gnc.control import ApproachMPC, HoldController, tracking_weights
+from ios_mission_planner.gnc.far_range import FarRangeGuidance
 from ios_mission_planner.gnc.guidance import GlideslopeReference, plan_transfer
 from ios_mission_planner.sim.docking import approach_basis
 
@@ -90,6 +91,12 @@ class MissionManager:
     lighting_check : callable, optional
         Function (t, duration) returning whether the lighting is
         favourable from t for the given duration.
+    far_range : ios_mission_planner.sim.config.FarRangeConfig, optional
+        When given and enabled, the mission starts in the far range, with
+        phasing and a homing transfer to S1 (see gnc.far_range); call
+        set_orbit before each update.
+    mu : float
+        Gravitational parameter [km^3/s^2], for the far range.
 
     Author: Giovanni Facchinetti, 2026
     Reference: Fehse, Automated Rendezvous and Docking of Spacecraft
@@ -97,7 +104,7 @@ class MissionManager:
 
     def __init__(self, guidance, control, n, dt, max_acceleration, chief_port_position, chief_port_axis,
                  deputy_port_position_body, deputy_port_axis_body, deputy_roll_axis_body,
-                 start_hold=0, lighting_check=None):
+                 start_hold=0, lighting_check=None, far_range=None, mu=398600.4418):
         self.guidance = guidance
         self.control = control
         self.n = n
@@ -139,6 +146,12 @@ class MissionManager:
         self.phase_start = 0.0
         self.pointing_mode = "port" if start_hold == 2 else "target"
         self.events = []
+        self.far = None
+        self._orbit = None
+        if far_range is not None and far_range.enabled:
+            self.far = FarRangeGuidance(far_range, self.hold_positions[0], mu, max_acceleration, dt)
+            self.phase = Phase.PHASING
+            self.pointing_mode = "target"
         self.abort_reason = None
         self.finished = False
 
@@ -210,6 +223,23 @@ class MissionManager:
         self._braking = False
         self.events.append((t, phase, note))
 
+    def set_orbit(self, chief_state):
+        """Inertial state of the chief [km, km/s], known on board; needed in the far range."""
+
+        self._orbit = chief_state
+
+    def _far_range(self, t, state, applied_acceleration):
+        before = len(self.far.events)
+        command = self.far.update(t, self._orbit, state, applied_acceleration)
+        for time, kind, note in self.far.events[before:]:
+            if kind == "homing" and self.phase == Phase.PHASING:
+                self._enter(Phase.HOMING, time, note)
+            elif kind == "arrival":
+                self._enter(Phase.HOLD_FAR, time, note)
+            else:
+                self.events.append((time, self.phase, note))
+        return command
+
     def notify_contact(self, t):
         """Called by the simulation when the ports touch."""
 
@@ -245,6 +275,9 @@ class MissionManager:
         """
 
         state = np.asarray(state, dtype=float)
+
+        if self.phase in (Phase.PHASING, Phase.HOMING):
+            return self._far_range(t, state, applied_acceleration)
 
         if self._burn is not None:
             self._burn = self._burn - np.asarray(applied_acceleration) * self.dt

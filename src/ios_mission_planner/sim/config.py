@@ -275,6 +275,30 @@ class DockingLimits:
 
 
 @dataclass
+class FarRangeConfig:
+    """
+    The far range: the deputy starts on a lower circular orbit, behind the
+    chief, drifts toward it and reaches the first hold point S1 with a
+    homing transfer (see gnc.far_range), navigating with GNSS until the
+    relative sensor takes over. Off by default: the simulation then starts
+    at a hold point, as before.
+    """
+
+    enabled: bool = False
+    altitude_offset_km: float = -6.0          # of the initial orbit of the deputy, below the chief
+    along_track_km: float = -70.0             # initial position of the deputy along the orbit
+    transfer_orbit_fraction: float = 0.42     # duration of the homing transfer
+    window_step: float = 60.0                 # of the search of the departure [s]
+    correction_fractions: tuple = (0.35, 0.7)
+    correction_threshold: float = 0.01        # smallest correction worth a burn [m/s]
+    arrival_speed_tolerance: float = 0.05     # of the braking at S1 [m/s]
+    gnss_position_std: float = 5.0            # per axis [m]
+    gnss_correlation_time: float = 300.0      # [s]
+    gnss_period: float = 1.0                  # [s]
+    handover_range: float = 8000.0            # closer, only the relative sensor is used [m]
+
+
+@dataclass
 class CaptureConfig:
     """
     The soft-capture system of the deputy and what happens after first
@@ -381,3 +405,4 @@ class SimulationConfig:
     initial: InitialConditions = field(default_factory=InitialConditions)
     failures: FailureConfig = field(default_factory=FailureConfig)
     capture: CaptureConfig = field(default_factory=CaptureConfig)
+    far_range: FarRangeConfig = field(default_factory=FarRangeConfig)
