@@ -1,0 +1,310 @@
+{
+ "01_reference": {
+  "abort_reason": null,
+  "contact": [
+   {
+    "limit": 0.1,
+    "name": "lateral misalignment [m]",
+    "ok": true,
+    "value": 0.0006407300682521272
+   },
+   {
+    "limit": [
+     0.05,
+     0.1
+    ],
+    "name": "axial speed [m/s]",
+    "ok": true,
+    "value": 0.07583568813044166
+   },
+   {
+    "limit": 0.04,
+    "name": "lateral speed [m/s]",
+    "ok": true,
+    "value": 0.00012232872448964137
+   },
+   {
+    "limit": 4.0,
+    "name": "angular misalignment [deg]",
+    "ok": true,
+    "value": 0.0015739258312747703
+   },
+   {
+    "limit": 4.0,
+    "name": "roll misalignment [deg]",
+    "ok": true,
+    "value": 0.0018451957435551788
+   },
+   {
+    "limit": 0.2,
+    "name": "angular rate [deg/s]",
+    "ok": true,
+    "value": 0.00018414310251643013
+   }
+  ],
+  "duration": 5759.0,
+  "outcome": "docked",
+  "propellant": 0.4486694464101504,
+  "total_delta_v": 6.058408948225193
+ },
+ "02_far_range": {
+  "abort_reason": null,
+  "contact": [
+   {
+    "limit": 0.1,
+    "name": "lateral misalignment [m]",
+    "ok": true,
+    "value": 0.0013312528195196553
+   },
+   {
+    "limit": [
+     0.05,
+     0.1
+    ],
+    "name": "axial speed [m/s]",
+    "ok": true,
+    "value": 0.07568551343167498
+   },
+   {
+    "limit": 0.04,
+    "name": "lateral speed [m/s]",
+    "ok": true,
+    "value": 0.0002308881292449024
+   },
+   {
+    "limit": 4.0,
+    "name": "angular misalignment [deg]",
+    "ok": true,
+    "value": 0.0036660958328445293
+   },
+   {
+    "limit": 4.0,
+    "name": "roll misalignment [deg]",
+    "ok": true,
+    "value": 0.0023452990492942496
+   },
+   {
+    "limit": 0.2,
+    "name": "angular rate [deg/s]",
+    "ok": true,
+    "value": 0.0003747083571142599
+   }
+  ],
+  "duration": 13497.0,
+  "outcome": "docked",
+  "propellant": 0.839755014451498,
+  "total_delta_v": 11.353164311688861
+ },
+ "03_tumbling_target": {
+  "abort_reason": null,
+  "contact": [
+   {
+    "limit": 0.1,
+    "name": "lateral misalignment [m]",
+    "ok": true,
+    "value": 0.0032212832163505396
+   },
+   {
+    "limit": [
+     0.05,
+     0.1
+    ],
+    "name": "axial speed [m/s]",
+    "ok": true,
+    "value": 0.07660579159510045
+   },
+   {
+    "limit": 0.04,
+    "name": "lateral speed [m/s]",
+    "ok": true,
+    "value": 0.0004068444233729664
+   },
+   {
+    "limit": 4.0,
+    "name": "angular misalignment [deg]",
+    "ok": true,
+    "value": 0.21154146412491376
+   },
+   {
+    "limit": 4.0,
+    "name": "roll misalignment [deg]",
+    "ok": true,
+    "value": 0.09793842176864742
+   },
+   {
+    "limit": 0.2,
+    "name": "angular rate [deg/s]",
+    "ok": true,
+    "value": 0.004190536271664911
+   }
+  ],
+  "duration": 417.0,
+  "outcome": "docked",
+  "propellant": 0.12713307970705046,
+  "total_delta_v": 1.7149583114037414
+ },
+ "04_high_fidelity": {
+  "abort_reason": null,
+  "contact": [
+   {
+    "limit": 0.1,
+    "name": "lateral misalignment [m]",
+    "ok": true,
+    "value": 0.0007700910225501545
+   },
+   {
+    "limit": [
+     0.05,
+     0.1
+    ],
+    "name": "axial speed [m/s]",
+    "ok": true,
+    "value": 0.07587069294264973
+   },
+   {
+    "limit": 0.04,
+    "name": "lateral speed [m/s]",
+    "ok": true,
+    "value": 0.00010516054640570595
+   },
+   {
+    "limit": 4.0,
+    "name": "angular misalignment [deg]",
+    "ok": true,
+    "value": 0.0015783104805908127
+   },
+   {
+    "limit": 4.0,
+    "name": "roll misalignment [deg]",
+    "ok": true,
+    "value": 0.0018525051442787046
+   },
+   {
+    "limit": 0.2,
+    "name": "angular rate [deg/s]",
+    "ok": true,
+    "value": 0.00018745436960647703
+   }
+  ],
+  "duration": 5759.0,
+  "outcome": "docked",
+  "propellant": 0.44865263155654134,
+  "total_delta_v": 6.0581815762529585
+ },
+ "05_sensor_outage": {
+  "abort_reason": "relative measurements lost",
+  "contact": [],
+  "duration": 1080.0,
+  "outcome": "aborted",
+  "propellant": 0.05459270193924226,
+  "total_delta_v": 0.7362598228125302
+ },
+ "06_velocity_bias": {
+  "abort_reason": null,
+  "contact": [
+   {
+    "limit": 0.1,
+    "name": "lateral misalignment [m]",
+    "ok": false,
+    "value": 0.1407792674970413
+   },
+   {
+    "limit": [
+     0.05,
+     0.1
+    ],
+    "name": "axial speed [m/s]",
+    "ok": false,
+    "value": 0.13663659633582295
+   },
+   {
+    "limit": 0.04,
+    "name": "lateral speed [m/s]",
+    "ok": true,
+    "value": 0.0012852564760985755
+   },
+   {
+    "limit": 4.0,
+    "name": "angular misalignment [deg]",
+    "ok": true,
+    "value": 0.0022657347651727205
+   },
+   {
+    "limit": 4.0,
+    "name": "roll misalignment [deg]",
+    "ok": true,
+    "value": 0.0027570204962658273
+   },
+   {
+    "limit": 0.2,
+    "name": "angular rate [deg/s]",
+    "ok": true,
+    "value": 0.00020508199913819633
+   }
+  ],
+  "duration": 175.0,
+  "outcome": "contact out of limits",
+  "propellant": 0.0945346582668094,
+  "total_delta_v": 1.275090436987736
+ },
+ "07_rebound": {
+  "abort_reason": null,
+  "contact": [
+   {
+    "limit": 0.1,
+    "name": "lateral misalignment [m]",
+    "ok": true,
+    "value": 0.00043587352932922306
+   },
+   {
+    "limit": [
+     0.05,
+     0.1
+    ],
+    "name": "axial speed [m/s]",
+    "ok": false,
+    "value": 0.02552088036348166
+   },
+   {
+    "limit": 0.04,
+    "name": "lateral speed [m/s]",
+    "ok": true,
+    "value": 8.692782142631431e-05
+   },
+   {
+    "limit": 4.0,
+    "name": "angular misalignment [deg]",
+    "ok": true,
+    "value": 0.002312043027040347
+   },
+   {
+    "limit": 4.0,
+    "name": "roll misalignment [deg]",
+    "ok": true,
+    "value": 0.0028247670353075565
+   },
+   {
+    "limit": 0.2,
+    "name": "angular rate [deg/s]",
+    "ok": true,
+    "value": 0.00020171109471005586
+   }
+  ],
+  "duration": 867.0,
+  "outcome": "contact out of limits",
+  "propellant": 0.022730843463790507,
+  "total_delta_v": 0.30652760413319574
+ },
+ "08_monte_carlo": {
+  "delta_v_mean": 6.181833533665459,
+  "outcomes": {
+   "docked": 40
+  },
+  "runs": 40,
+  "success_interval_95": [
+   0.9123783988027135,
+   1.0
+  ],
+  "success_rate": 1.0
+ }
+}

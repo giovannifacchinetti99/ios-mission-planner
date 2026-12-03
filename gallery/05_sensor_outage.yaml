@@ -1,0 +1,20 @@
+title: Relative sensor lost in the final approach
+description: >-
+  Starting at the last hold point, the relative sensor stops answering during
+  the final approach. After 30 s without measurements the main chain aborts and
+  flies the collision avoidance maneuver along the port axis.
+order: 5
+tags: [failure, abort]
+config:
+  seed: 0
+  max_duration: 2000.0
+  guidance: {hold_durations: [300.0, 300.0, 60.0]}
+  initial:
+    start_hold: 2
+    position_offset: [0.05, -0.08, -0.04]
+    velocity_offset: [0.001, -0.001, 0.001]
+    attitude_error: [0.002, -0.002, 0.003]
+    navigation_position_error: [0.03, -0.03, 0.02]
+    navigation_velocity_error: [0.001, 0.001, -0.001]
+  navigation: {initial_position_std: 0.05, initial_velocity_std: 0.005}
+  failures: {sensor_outage_start: 150.0, sensor_outage_duration: 600.0}

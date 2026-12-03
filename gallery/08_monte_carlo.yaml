@@ -1,0 +1,14 @@
+title: Monte Carlo campaign of the reference mission
+description: >-
+  Forty runs of the reference mission, each with its own initial errors,
+  thruster errors, sensor misalignment, attitude of the target and atmospheric
+  density. Select a run to see it; any run can be rebuilt at full resolution
+  from its seed.
+order: 8
+kind: campaign
+tags: [monte carlo]
+config:
+  seed: 0
+campaign:
+  n_runs: 40
+  first_seed: 1

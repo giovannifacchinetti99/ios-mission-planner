@@ -1,0 +1,24 @@
+title: A DART-like velocity bias
+description: >-
+  During the final approach the velocity estimate seen by guidance, control and
+  the abort logic is wrong by 0.6 m/s, while the filter keeps tracking the truth:
+  the deputy believes it is slow and arrives fast. The main chain trusts the
+  wrong estimate and does not abort; the contact is out of limits.
+order: 6
+tags: [failure, navigation]
+config:
+  seed: 0
+  max_duration: 2000.0
+  guidance: {hold_durations: [300.0, 300.0, 60.0]}
+  initial:
+    start_hold: 2
+    position_offset: [0.05, -0.08, -0.04]
+    velocity_offset: [0.001, -0.001, 0.001]
+    attitude_error: [0.002, -0.002, 0.003]
+    navigation_position_error: [0.03, -0.03, 0.02]
+    navigation_velocity_error: [0.001, 0.001, -0.001]
+  navigation: {initial_position_std: 0.05, initial_velocity_std: 0.005}
+  failures:
+    navigation_velocity_bias_start: 90.0
+    navigation_velocity_bias_duration: 1000000.0
+    navigation_velocity_bias: [0.0, -0.6, 0.0]

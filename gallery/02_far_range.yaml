@@ -1,0 +1,13 @@
+title: From the parking orbit to docking
+description: >-
+  The deputy starts 6 km below and 70 km behind the target. It navigates with
+  GNSS, drifts toward the target on its faster orbit, leaves at the minimum of
+  the Lambert velocity change, corrects mid-course and brakes at S1, where the
+  approach of the reference mission continues to the hard dock.
+order: 2
+tags: [far range, lambert, gnss]
+config:
+  seed: 2
+  max_duration: 30000.0
+  far_range: {enabled: true}
+  capture: {enabled: true}

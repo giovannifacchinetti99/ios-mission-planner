@@ -1,0 +1,11 @@
+title: The reference mission
+description: >-
+  The approach of the book, flown in closed loop: a 160 kg servicer waits 5 km
+  behind a cooperative target on a 500 km orbit, transfers to 500 m with two
+  burns, flies a forced approach to 20 m and docks at 7.5 cm/s; the capture
+  mechanism then latches, attenuates and retracts to the hard dock.
+order: 1
+tags: [reference, capture]
+config:
+  seed: 1
+  capture: {enabled: true}

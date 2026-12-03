@@ -1,0 +1,20 @@
+title: Too gentle a contact
+description: >-
+  The final approach is flown at 2.5 cm/s instead of 7.5 cm/s. The contact is
+  below the speed the mechanism needs: the ring is not pushed far enough for
+  the latches to engage, and the servicer rebounds from the target.
+order: 7
+tags: [capture, failure]
+config:
+  seed: 0
+  max_duration: 3000.0
+  guidance: {hold_durations: [300.0, 300.0, 60.0], docking_speed: 0.025}
+  initial:
+    start_hold: 2
+    position_offset: [0.05, -0.08, -0.04]
+    velocity_offset: [0.001, -0.001, 0.001]
+    attitude_error: [0.002, -0.002, 0.003]
+    navigation_position_error: [0.03, -0.03, 0.02]
+    navigation_velocity_error: [0.001, 0.001, -0.001]
+  navigation: {initial_position_std: 0.05, initial_velocity_std: 0.005}
+  capture: {enabled: true}

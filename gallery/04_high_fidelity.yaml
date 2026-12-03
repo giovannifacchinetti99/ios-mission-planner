@@ -1,0 +1,13 @@
+title: The reference mission, every perturbation on
+description: >-
+  The reference mission with the extended truth model: the pressure of sunlight
+  with the shadow of the Earth, the gravity of the Sun and the Moon, and the
+  plumes of the servicer pushing on the target when it brakes toward it.
+order: 4
+tags: [srp, third body, plume impingement]
+config:
+  seed: 1
+  environment: {solar_radiation_pressure: true, third_body: true}
+  deputy:
+    thrusters: {plume_impingement: true}
+  capture: {enabled: true}

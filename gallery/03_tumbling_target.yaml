@@ -1,0 +1,23 @@
+title: Docking with a turning target
+description: >-
+  The target turns at 0.4 deg/s and carries no cooperative marker. A camera
+  measures its pose from its corners, its wings and the rim of its port
+  (perspective-n-point), a filter estimates its rotation, and the servicer
+  holds on the turning axis of the port and docks with it, matching its motion.
+order: 3
+tags: [tumbling, camera, pnp]
+config:
+  seed: 3
+  max_duration: 3000.0
+  chief: {angular_velocity: [0.0, 0.0, 0.006981317]}
+  control: {max_slew_rate_deg_s: 1.5}
+  guidance: {hold_durations: [300.0, 300.0, 150.0]}
+  initial:
+    start_hold: 2
+    position_offset: [0.05, -0.08, -0.04]
+    velocity_offset: [0.001, -0.001, 0.001]
+    attitude_error: [0.002, -0.002, 0.003]
+    navigation_position_error: [0.03, -0.03, 0.02]
+    navigation_velocity_error: [0.001, 0.001, -0.001]
+  navigation: {initial_position_std: 0.05, initial_velocity_std: 0.005}
+  capture: {enabled: true}

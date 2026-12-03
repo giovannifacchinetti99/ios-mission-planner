@@ -22,6 +22,10 @@ dependencies:
   - jinja2
   - weasyprint
   - pytest
+  # the simulation server of the replay platform
+  - fastapi
+  - uvicorn
+  - httpx
   - pip
   - pip:
       - -e .

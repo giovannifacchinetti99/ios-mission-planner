@@ -2,7 +2,7 @@ name: Run tests
 
 on:
   push:
-    branches: [master]
+    branches: [master, "feature/**"]
   pull_request:
     branches: [master]
   workflow_dispatch: {}
@@ -22,3 +22,58 @@ jobs:
       - name: Run the test suite
         shell: bash -el {0}
         run: pytest -v
+
+  viewer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Unit tests of the replay reader
+        run: npm test
+
+      - name: Build the single-file viewer
+        run: npm run build
+
+      - name: The viewer shipped with the package is the build of its source
+        run: |
+          if ! git diff --exit-code --stat -- ../src/ios_mission_planner/viz/static/viewer.html; then
+            echo "::error::src/ios_mission_planner/viz/static/viewer.html is out of date: run npm run build in web/ and commit it"
+            exit 1
+          fi
+
+  reproducibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          environment-file: environment.yml
+          activate-environment: ios-mission-planner
+          miniforge-version: latest
+
+      - name: Run every scenario of the gallery again and compare with the expected results
+        shell: bash -el {0}
+        run: python -m ios_mission_planner.replay gallery gallery -o replay-site --workers 4 --check gallery/expected.json
+
+      - name: Keep the replays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-replays
+          path: replay-site
