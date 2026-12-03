@@ -3,7 +3,10 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ios_mission_planner.budget.propellant import G0
-from ios_mission_planner.dynamics.attitude.determination import quaternion_to_rotation_matrix
+from ios_mission_planner.dynamics.attitude.determination import (
+    quaternion_to_rotation_matrix,
+    rotation_matrix_to_quaternion,
+)
 from ios_mission_planner.dynamics.attitude.filter import MEKFState, mekf_predict, mekf_update
 from ios_mission_planner.dynamics.attitude.quaternion import (
     quaternion_error,
@@ -331,8 +334,18 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
 
     if truth is None:
         truth = build_truth(config)
-    truth.reset(chief_state, deputy_state, deputy.mass, quaternion, body_rate,
-                wheel_momentum=initial.wheel_momentum)
+    if truth.extended:
+        # the chief starts at its true attitude, turning with its LVLH
+        # frame, plus its tumble if it has one
+        chief_inertial_to_body = chief_rotation.T @ lvlh
+        truth.reset(chief_state, deputy_state, deputy.mass, quaternion, body_rate,
+                    wheel_momentum=initial.wheel_momentum,
+                    chief_quaternion=rotation_matrix_to_quaternion(chief_inertial_to_body),
+                    chief_body_rate=chief_rotation.T @ np.array([0.0, 0.0, lvlh_rate])
+                    + np.asarray(chief.angular_velocity, dtype=float))
+    else:
+        truth.reset(chief_state, deputy_state, deputy.mass, quaternion, body_rate,
+                    wheel_momentum=initial.wheel_momentum)
 
     # ------------------------------------------------------------------
     # sensors, actuators, navigation
@@ -694,21 +707,48 @@ def approach_geometry(config):
     return [p.copy() for p in manager.hold_positions], manager.contact_position.copy()
 
 
+def chief_tumbles(config):
+    """Whether the chief of a scenario is a free, tumbling body."""
+
+    return bool(np.any(np.asarray(config.chief.angular_velocity, dtype=float) != 0.0))
+
+
+def needs_extended_truth(config):
+    """Whether a scenario uses a feature of the extended truth model."""
+
+    env = config.environment
+    return bool(env.solar_radiation_pressure or env.third_body or chief_tumbles(config)
+                or getattr(config.deputy.thrusters, "plume_impingement", False))
+
+
 def build_truth(config):
     """
     Truth model for a scenario. Building it once and passing it to
-    several calls of simulate avoids repeating the setup.
+    several calls of simulate avoids repeating the setup. The extended
+    model is used only when the scenario needs it, so the reference
+    mission runs on the base model exactly as before.
 
     Author: Giovanni Facchinetti, 2026
     """
 
     env, chief, deputy = config.environment, config.chief, config.deputy
 
+    extended = None
+    if needs_extended_truth(config):
+        extended = {
+            "solar_radiation_pressure": env.solar_radiation_pressure, "third_body": env.third_body,
+            "pressure": env.solar_pressure, "srp_chief": chief.reflectivity_area_to_mass,
+            "srp_deputy": deputy.reflectivity_area_to_mass,
+            "epoch_centuries": (julian_date_from_datetime(config.epoch) - 2451545.0) / 36525.0,
+            "chief_mass": chief.mass, "chief_inertia": np.asarray(chief.inertia, dtype=float),
+            "shadow_width": env.shadow_width_km,
+        }
+
     return TruthModel(
         env.mu, env.j2, env.r_eq, env.omega_body,
         env.atmosphere_density, env.r_eq + env.atmosphere_altitude_km, env.atmosphere_scale_height_km,
         chief.ballistic_coefficient, deputy.ballistic_coefficient, deputy.inertia,
-        gravity_gradient=env.gravity_gradient,
+        gravity_gradient=env.gravity_gradient, extended=extended,
     )
 
 

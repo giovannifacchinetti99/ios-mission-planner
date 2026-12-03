@@ -38,6 +38,13 @@ class EnvironmentConfig:
     atmosphere_altitude_km: float = 450.0
     atmosphere_scale_height_km: float = 60.0
     gravity_gradient: bool = True
+    # perturbations of the extended truth model, off in the reference
+    # mission: the pressure of sunlight (cannonball model, with the shadow
+    # of the Earth) and the gravity of the Sun and the Moon
+    solar_radiation_pressure: bool = False
+    third_body: bool = False
+    solar_pressure: float = 4.56e-6           # at 1 AU on an absorbing surface [N/m^2]
+    shadow_width_km: float = 20.0             # width of the edge of the smooth shadow
 
 
 @dataclass
@@ -83,6 +90,12 @@ class ChiefConfig:
     mass: float = 400.0                       # [kg]
     inertia: np.ndarray = _array(110.0, 95.0, 120.0)        # principal moments [kg m^2]
     shape: SpacecraftShape = field(default_factory=SpacecraftShape)
+    reflectivity_area_to_mass: float = 0.020  # Cr A / m for the radiation pressure [m^2/kg]
+    # a tumbling chief: its angular velocity with respect to its nominal,
+    # LVLH-fixed attitude at the start, body axes [rad/s]. Zero is the
+    # cooperative chief that holds its attitude; anything else makes the
+    # chief a free rigid body, integrated by the extended truth model
+    angular_velocity: np.ndarray = _array(0.0, 0.0, 0.0)
 
 
 @dataclass
@@ -152,6 +165,7 @@ class DeputyConfig:
         body_size=np.array([0.96, 0.8, 0.8]), wing_axis=np.array([0.0, 0.0, 1.0]),
         wing_normal=np.array([1.0, 0.0, 0.0]), wing_length=1.9, wing_width=0.7, wing_gap=0.25,
     ))
+    reflectivity_area_to_mass: float = 0.025  # Cr A / m [m^2/kg]
 
 
 @dataclass
