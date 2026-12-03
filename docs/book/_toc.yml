@@ -9,6 +9,9 @@ parts:
       - file: foundations/perturbations
         sections:
           - file: examples/01_orbital_foundations/orbital_foundations
+      - file: foundations/third_body
+        sections:
+          - file: examples/23_sun_moon_radiation/sun_moon_radiation
   - caption: Relative motion
     chapters:
       - file: relative/hcw
@@ -55,6 +58,15 @@ parts:
         sections:
           - file: examples/14_final_approach_control/final_approach_control
           - file: examples/15_closed_loop_docking/closed_loop_docking
+      - file: gnc/far_range
+        sections:
+          - file: examples/24_far_range/far_range
+      - file: gnc/contact
+        sections:
+          - file: examples/25_plumes_and_capture/plumes_and_capture
+      - file: gnc/tumbling
+        sections:
+          - file: examples/26_tumbling_target/tumbling_target
   - caption: Mission analysis
     chapters:
       - file: mission/budget
@@ -72,11 +84,14 @@ parts:
       - file: mission/case_study
         sections:
           - file: examples/20_cosmos2612_iceye_x36_rpo/cosmos2612_iceye_x36_rpo
-  - caption: Visualization
+  - caption: Visualization and the replay platform
     chapters:
       - file: visualization/viewer
         sections:
           - file: examples/21_docking_3d_viewer/docking_3d_viewer
+      - file: visualization/platform
+        sections:
+          - file: examples/27_replay_platform/replay_platform
   - caption: Failures and supervision
     chapters:
       - file: supervision/failures

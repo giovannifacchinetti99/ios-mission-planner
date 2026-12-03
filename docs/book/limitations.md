@@ -8,11 +8,14 @@ before a number is trusted.
 ## Orbital dynamics
 
 The gravity model is a point mass plus the $J_2$ term. Higher harmonics of
-the gravity field, the attraction of the Sun and the Moon, and solar
-radiation pressure are not modelled. For the relative motion of two
-spacecraft a few kilometres apart over a few days in low Earth orbit these
-are small compared with $J_2$ and with differential drag, but they are not
-negligible for long-term predictions of an absolute orbit.
+the gravity field are not modelled. The attraction of the Sun and the Moon
+and the pressure of sunlight are available in the extended truth model
+({doc}`foundations/third_body`) but off in the reference mission: for the
+relative motion of two spacecraft a few kilometres apart they are small
+compared with $J_2$ and with differential drag, and the notebook of that
+chapter measures it. Their ephemerides are low-precision series, the
+pressure of sunlight uses the cannonball model with a constant area, and the
+shadow is a smooth cylinder whose edge follows the penumbra.
 
 The atmosphere is a single exponential band that rotates rigidly with the
 Earth. The reference density and the scale height are inputs, and the real
@@ -83,10 +86,16 @@ command between updates.
 
 ## Guidance, navigation and control
 
-The closed-loop simulation assumes a cooperative chief. It holds its
-attitude fixed in its own LVLH frame, apart from a constant error, it does
+The closed-loop simulation assumes by default a cooperative chief. It holds
+its attitude fixed in its own LVLH frame, apart from a constant error, it does
 not maneuver, and its orbit is known on board without error, so the LVLH
-frame used by the on-board functions is the true one.
+frame used by the on-board functions is the true one. A tumbling chief
+({doc}`gnc/tumbling`) is a free rigid body, measured by a camera from
+keypoints projected from its true geometry, with Gaussian pixel errors and
+random losses but without the failures of a real detector (outliers,
+symmetric ambiguities, lighting); the guidance synchronizes with it from the
+last hold point only, and the approach to that point treats it as
+cooperative.
 
 The relative sensor measures the range and the direction of a target on the
 chief. It does not measure the relative attitude: the deputy aligns its port
@@ -104,8 +113,11 @@ mid-course burns; neither uses a more accurate model.
 
 The thrusters are a set of independent on-off thrusters along the body
 axes, with a minimum impulse bit, scale and alignment errors and a center
-of mass offset. The plumes do not push on the chief or contaminate it, and
-the thrust does not depend on how long a thruster has been firing. The
+of mass offset. When plume impingement is simulated ({doc}`gnc/contact`) they
+sit in balanced pairs and their plumes push on the chief, in the
+free-molecular, far-field limit, with full accommodation and no shadowing of
+one part of the chief by another; contamination is not modelled, and the
+thrust does not depend on how long a thruster has been firing. The
 reaction wheels are ideal within their torque and momentum limits, and the
 couples that unload them are pure torques, known exactly on board. Both
 spacecraft are rigid: propellant slosh and flexible appendages are not
@@ -117,11 +129,19 @@ pointing error settles at a few degrees, and the thrust direction is off by
 as much until the burn ends; the mid-course corrections absorb the
 consequence.
 
-The simulation ends at first contact. What happens afterward, the capture
-and the dynamics of the mated spacecraft, is not simulated, and the limits
-on the conditions at contact are representative values, not those of a
-specific mechanism. Contact anywhere but between the two ports, a solar
-array touching the chief for example, is not detected.
+By default the simulation ends at first contact. With capture enabled
+({doc}`gnc/contact`) it continues through latching, attenuation and
+retraction, with a linear spring-damper interface whose parameters are
+representative of a small mechanism, not those of a specific one, and the
+orbital motion neglected over the minute it takes. The limits on the
+conditions at contact are representative values too. Contact anywhere but
+between the two ports, a solar array touching the chief for example, is not
+detected.
+
+The far range ({doc}`gnc/far_range`) navigates with a GNSS position whose
+error is a Gauss-Markov process, without the outages and the multipath of a
+real receiver, and guides with two-body solutions; its corrections absorb
+what they ignore.
 
 The collision avoidance maneuver is a single burn of fixed size along the
 port axis. Its safety is verified on the cases shown, not proven for every
@@ -155,12 +175,14 @@ simulation, the campaign and the lighting analysis that it summarizes.
 
 ## Visualization
 
-The viewer plays back the true state of a simulation and adds nothing to
-it. The two spacecraft are schematic shapes with the right geometry of the
-ports and of the sensor, not models of real vehicles, and the Earth is a
-sphere without real geography. The page loads its 3D library from a public
-content delivery network and needs a connection the first time it is
-opened.
+The viewer plays back the true state and the on-board estimates that a
+simulation recorded, sampled, and adds nothing to them. The two spacecraft
+are drawn from the configured shapes with details that are decoration, not
+models of real vehicles. The Earth is placed exactly, but its rotation
+neglects polar motion, precession and nutation and the difference between UT1
+and UTC, a fraction of a kilometre on the ground; its clouds are those of the
+day of the reference epoch, whatever the epoch of the run. The tolerances of
+a reproduction (see {doc}`visualization/platform`) are chosen, not derived.
 
 ## The real case study
 

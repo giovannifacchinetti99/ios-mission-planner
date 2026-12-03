@@ -38,10 +38,22 @@ under `docs/book/figures/`, so the book builds without matplotlib.
 The published book, at <https://giovannifacchinetti99.github.io/ios-mission-planner/>,
 is built and deployed automatically by
 [`.github/workflows/docs.yml`](../.github/workflows/docs.yml) on every push to
-`master` that touches `docs/` or `examples/`. The workflow repeats the same
+`master` that touches `docs/`, `examples/`, `src/`, `web/` or `gallery/`.
+A first job, with the conda environment of the project, simulates the
+scenarios of `gallery/` and checks them against `gallery/expected.json`; it
+fails, and nothing is published, if a scenario no longer produces its
+expected result. A second job builds the viewer (`npm ci && npm run build`
+in `web/`), puts the replays of the gallery next to it, repeats the same
 steps as above (install `docs/requirements.txt`, run `sync_examples.py`,
-`jupyter-book build docs/book`), then adds a `.nojekyll` file to the built
-`docs/book/_build/html/` before uploading it as the Pages artifact. Without
+`jupyter-book build docs/book`), copies the viewer and the gallery to
+`docs/book/_build/html/replay/`, and adds a `.nojekyll` file to the built
+`docs/book/_build/html/` before uploading it as the Pages artifact.
+
+After a deliberate change of behaviour, record the new expected results:
+
+```
+python -m ios_mission_planner.replay gallery gallery -o web/public --workers 4 --write-expected gallery/expected.json
+``` Without
 that file, GitHub Pages runs the output through Jekyll, which ignores any
 folder starting with an underscore, including `_static/` and
 `_sphinx_design_static/`, the folders holding the Sphinx Book Theme's

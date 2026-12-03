@@ -1,14 +1,22 @@
 # ios-mission-planner
 
-A Python toolkit for **in-orbit servicing (IOS) mission analysis**: it designs the maneuvers that take a servicer spacecraft from a parking orbit to a safe rendezvous with its target, flies them against nonlinear orbital dynamics instead of the linear model used to design them, checks the result for collision and safety risk, simulates the approach and the docking in a closed loop with sensors, navigation, guidance, control and actuators, estimates the probability of success with Monte Carlo campaigns, finds when the docking port is in the light, and turns the whole mission into a propellant budget, a report and a 3D replay.
+A Python toolkit for **in-orbit servicing (IOS) mission analysis**: it designs the maneuvers that take a servicer spacecraft from a parking orbit to a safe rendezvous with its target, flies them against nonlinear orbital dynamics instead of the linear model used to design them, checks the result for collision and safety risk, simulates the whole mission in a closed loop with sensors, navigation, guidance, control and actuators, from a parking orbit tens of kilometres away to the capture and the hard dock, with a cooperative or a tumbling target, estimates the probability of success with Monte Carlo campaigns, finds when the docking port is in the light, and turns the whole mission into a propellant budget, a report and a reproducible 3D replay.
 
-**[>> Read the documentation](https://giovannifacchinetti99.github.io/ios-mission-planner/)**
+**[>> Read the documentation](https://giovannifacchinetti99.github.io/ios-mission-planner/)** · **[>> Open the mission gallery](https://giovannifacchinetti99.github.io/ios-mission-planner/replay/)**
 
 The documentation is a book that follows one reference mission from the first principles to the complete analysis. Each chapter gives the theory, describes the functions that implement it, and ends with a notebook that validates the model against an independent reference.
 
 ![The 3D viewer during the final approach](docs/images/docking_viewer.png)
 
-*The final approach of the closed-loop simulation in the 3D viewer, with the approach corridor and the field of view of the relative sensor, from [`docking_3d_viewer.ipynb`](examples/21_docking_3d_viewer/docking_3d_viewer.ipynb). The viewer itself is [in the documentation](https://giovannifacchinetti99.github.io/ios-mission-planner/visualization/viewer.html).*
+*The final approach of the reference mission in the 3D viewer: the servicer, firing, in the frame of the target, with the navigation estimate, the commanded attitude, the line of sight of the sensor, the timeline of phases and events, and plots that follow the playback. Every replay carries its scenario, its seed and the version of the code, and one command runs it again. The viewer is [in the documentation](https://giovannifacchinetti99.github.io/ios-mission-planner/visualization/viewer.html) and the [gallery](https://giovannifacchinetti99.github.io/ios-mission-planner/replay/) on the website.*
+
+![The orbits over the real Earth](docs/images/replay_orbit.png)
+
+*The far range seen from afar: the real Earth at the epoch of the run, placed by the sidereal angle, with the clouds of that day from VIIRS and MODIS, the city lights on the night side, and the orbits of the two spacecraft, from [`far_range.ipynb`](examples/24_far_range/far_range.ipynb).*
+
+![Docking with a tumbling target, seen by its camera](docs/images/replay_tumbling.png)
+
+*Docking with a target that turns at 0.4 deg/s, through the camera of the servicer: the keypoints it detects, from which the perspective-n-point solution gives the pose of the target, from [`tumbling_target.ipynb`](examples/26_tumbling_target/tumbling_target.ipynb).*
 
 ![The closed-loop approach and its navigation error](docs/images/closed_loop_docking.png)
 
@@ -32,14 +40,14 @@ The package and the examples follow the order of the book. The notebooks under `
 
 | Part | Topic | Package | Notebooks |
 | --- | --- | --- | --- |
-| I | Two-body motion, orbital elements, J2 and drag | `dynamics.orbital` | 01 |
+| I | Two-body motion, orbital elements, J2 and drag; the Sun, the Moon and the pressure of sunlight | `dynamics.orbital` | 01, 23 |
 | II | Relative motion: Clohessy-Wiltshire, eccentric chief, relative orbital elements under J2, differential drag | `dynamics.relative` | 02 to 05 |
 | III | Impulsive maneuvers, two-impulse targeting, rocket equation, low thrust with pygmo optimization | `dynamics.orbital`, `dynamics.relative`, `budget` | 06, 07 |
 | IV | Keep-out zones, passive safety, approach corridors, collision probability | `safety` | 08, 09 |
 | V | Attitude dynamics and control, TRIAD and Wahba determination, MEKF, target pointing | `dynamics.attitude` | 10 to 13 |
-| VI | Closed-loop simulation of approach and docking: six-degree-of-freedom truth model, sensors, relative navigation filter, hold points, two-impulse transfer, glideslope, LQR and model predictive control, pulsed thrusters, reaction wheels and momentum management, collision avoidance maneuver | `sim`, `gnc` | 14, 15 |
+| VI | Closed-loop simulation of approach and docking: six-degree-of-freedom truth model, sensors, relative navigation filter, hold points, two-impulse transfer, glideslope, LQR and model predictive control, pulsed thrusters, reaction wheels and momentum management, collision avoidance maneuver; the far range from a parking orbit with GNSS navigation and Lambert targeting; plume impingement and capture to the hard dock; a tumbling target measured by a camera (perspective-n-point) with synchronized guidance | `sim`, `gnc` | 14, 15, 24 to 26 |
 | VII | Mission budget with margins, Monte Carlo campaigns of the closed loop, illumination and lighting windows of the docking port, automated reports, a real proximity event reconstructed from public data | `budget`, `sim`, `illumination`, `report` | 16 to 20 |
-| VIII | 3D viewer that replays a simulation in the browser | `viz` | 21 |
+| VIII | 3D viewer over the real Earth, replay files that carry their scenario and code version, reproduction, the gallery checked by CI, the simulation server | `viz`, `replay`, `server`, `web/` | 21, 27 |
 | IX | Failures that corrupt what the software believes (biased velocity and attitude estimates, late braking) and an independent supervisor plugged into the simulation | `sim` | 22 |
 
 ## Installation
@@ -160,13 +168,33 @@ print(result.outcome)                # "docked", "aborted", ...
 print(result.contact.values)         # conditions at contact, against the limits of the mechanism
 print(result.delta_v_by_phase())
 
-export_viewer(result, "docking.html")   # a self-contained page, opens in any browser
+export_viewer(result, "docking.html")   # a self-contained page, opens in any browser, offline
 
 campaign = run_monte_carlo(config, Dispersions(), n_runs=200, workers=6)
 print(campaign.success_rate, campaign.success_interval(0.95))
 ```
 
 On Windows a script that runs a campaign on several processes must do so under `if __name__ == "__main__":`.
+
+The reference mission keeps the base models; each extension is a switch of the scenario:
+
+```python
+config = SimulationConfig()
+config.far_range.enabled = True                       # start 70 km behind, on a lower orbit (GNSS, Lambert)
+config.max_duration = 30000.0
+config.capture.enabled = True                         # continue past contact to the hard dock
+config.environment.third_body = True                  # gravity of the Sun and the Moon
+config.environment.solar_radiation_pressure = True    # with the shadow of the Earth
+config.deputy.thrusters.plume_impingement = True      # the plumes push on the target
+result = simulate(config)
+print(result.capture.outcome, result.plume_force.max())
+
+# a target turning at 0.4 deg/s, measured by a camera, docked from the last hold point:
+# the scenario of the gallery, read from its document
+from ios_mission_planner.sim.serialization import load_config
+
+result = simulate(load_config("gallery/03_tumbling_target.yaml"))
+```
 
 The lighting windows of a docking port:
 
@@ -184,6 +212,41 @@ timeline = port_lighting_timeline(
 print(timeline.windows())            # (start, end) of each favourable interval [s]
 ```
 
+## The replay platform
+
+A run, or a Monte Carlo campaign, becomes a replay file (`.iosr`) that carries its time histories, its full scenario, its seed and the version of the code that computed it. The command line runs scenario documents and reproduces replays:
+
+```bash
+python -m ios_mission_planner.replay run gallery/03_tumbling_target.yaml -o run.iosr --html run.html
+python -m ios_mission_planner.replay reproduce run.iosr        # run it again and compare
+python -m ios_mission_planner.replay scenario run.iosr -o scenario.yaml
+python -m ios_mission_planner.replay campaign gallery/08_monte_carlo.yaml -o campaign.iosr --workers 4
+python -m ios_mission_planner.replay campaign-run campaign.iosr --seed 7 -o seed7.iosr
+```
+
+A scenario document lists only what differs from the reference mission:
+
+```yaml
+title: Docking with a turning target
+config:
+  chief: {angular_velocity: [0.0, 0.0, 0.006981317]}   # rad/s
+  initial: {start_hold: 2}
+  capture: {enabled: true}
+```
+
+The [gallery](https://giovannifacchinetti99.github.io/ios-mission-planner/replay/) is the folder [`gallery/`](gallery/), simulated by the continuous integration with the code being published; [`gallery/expected.json`](gallery/expected.json) records what each scenario must produce, and the build fails if one no longer does.
+
+![The gallery](docs/images/replay_gallery.png)
+
+The website plays replays; to run new missions from the browser, start the simulation server, alone or as the Docker image that also serves the viewer (see [`server/README.md`](server/README.md)):
+
+```bash
+uvicorn ios_mission_planner.server.app:app --port 8000
+docker build -f server/Dockerfile -t ios-replay . && docker run -p 8000:8000 ios-replay
+```
+
+The viewer is a TypeScript and three.js application under [`web/`](web/), built into one HTML file that ships with the package; Node.js is needed only to change it (`npm ci && npm run build` in `web/`).
+
 ## Building the documentation
 
-The book under `docs/book/` is built with Jupyter Book and published automatically on every push; see [`docs/README.md`](docs/README.md).
+The book under `docs/book/` is built with Jupyter Book and published automatically on every push, with the replay gallery under `/replay`; see [`docs/README.md`](docs/README.md).

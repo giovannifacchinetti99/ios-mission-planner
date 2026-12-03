@@ -59,7 +59,11 @@ sensors with their errors, a navigation filter, the guidance of the
 approach from hold point to hold point, a regulator and a predictive
 controller, thrusters that deliver pulses and wheels that saturate. It is
 the part in which the models of the previous five are made to work at the
-same time.
+same time. Its last chapters extend the loop at both ends: back to a
+parking orbit tens of kilometres away, with GNSS navigation and Lambert
+targeting; forward past first contact, through the plumes on the chief and
+the capture to the hard dock; and to a target that tumbles, measured by a
+camera.
 
 Part VII, *Mission analysis*, looks at the mission as a whole. It builds
 the propellant budget with its margins, flies the closed-loop simulation
@@ -68,8 +72,12 @@ success, finds when the docking port is in the light, assembles all of it
 into a report with a verdict, and tests the tools on a real proximity
 event reconstructed from public data.
 
-Part VIII, *Visualization*, describes the viewer that replays a simulation
-in three dimensions.
+Part VIII, *Visualization and the replay platform*, describes the viewer
+that replays a simulation in three dimensions over the real Earth, and the
+platform around it: replay files that carry their scenario and the version
+of the code, the command that reproduces them, the gallery of the website
+that the continuous integration verifies, and the server that runs new
+missions. The gallery is at <a href="replay/index.html">replay/</a>.
 
 Each chapter depends only on the chapters before it, and each begins by
 saying what it takes from them.

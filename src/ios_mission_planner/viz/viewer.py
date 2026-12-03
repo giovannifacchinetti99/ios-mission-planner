@@ -63,7 +63,7 @@ def rotation_to_scene_quaternion(rotation):
     return quaternions_from_matrices(np.asarray(rotation, dtype=float)[None])[0]
 
 
-def _texture_payload(textures):
+def _texture_payload(textures, size=2048):
     if textures in (None, "none"):
         return "{}"
     if textures == "embed":
@@ -73,10 +73,11 @@ def _texture_payload(textures):
             entries.append(f'"{name}":"data:image/jpeg;base64,{data}"')
         return "{" + ",".join(entries) + "}"
     base = str(textures).rstrip("/")
-    return "{" + ",".join(f'"{name}":"{base}/{file}"' for name, file in TEXTURES.items()) + "}"
+    return "{" + ",".join(f'"{name}":"{base}/{file.replace("2048", str(size))}"'
+                          for name, file in TEXTURES.items()) + "}"
 
 
-def export_html(replay, path, textures="embed", title=None):
+def export_html(replay, path, textures="embed", title=None, texture_size=2048):
     """
     Write the viewer page of a replay.
 
@@ -90,6 +91,9 @@ def export_html(replay, path, textures="embed", title=None):
         them.
     title : str, optional
         Title of the page; the title of the replay by default.
+    texture_size : int
+        Width of the linked textures, 2048 or 4096 (the website has the
+        larger ones); embedded textures are always 2048 wide.
 
     Returns
     -------
@@ -109,7 +113,7 @@ def export_html(replay, path, textures="embed", title=None):
     payload = base64.b64encode(replay.to_bytes()).decode("ascii")
     page = (template
             .replace(TITLE_MARK, html.escape(title or replay.header.get("title", "Replay")))
-            .replace(TEXTURE_MARK, _texture_payload(textures))
+            .replace(TEXTURE_MARK, _texture_payload(textures, texture_size))
             .replace(DATA_MARK, payload))
 
     path = Path(path)
@@ -117,7 +121,8 @@ def export_html(replay, path, textures="embed", title=None):
     return path
 
 
-def export_viewer(result, path, title=None, far_step=5, near_range=100.0, textures="embed", description=None):
+def export_viewer(result, path, title=None, far_step=5, near_range=100.0, textures="embed", description=None,
+                  texture_size=2048):
     """
     Write a 3D viewer of a simulation as a single HTML file.
 
@@ -137,7 +142,7 @@ def export_viewer(result, path, title=None, far_step=5, near_range=100.0, textur
     title, description : str, optional
     far_step, near_range :
         Sampling, see ios_mission_planner.replay.build.sample_indices.
-    textures : str
+    textures, texture_size :
         See export_html.
 
     Returns
@@ -150,4 +155,4 @@ def export_viewer(result, path, title=None, far_step=5, near_range=100.0, textur
     from ios_mission_planner.replay.build import replay_from_result
 
     replay = replay_from_result(result, title, description, far_step=far_step, near_range=near_range)
-    return export_html(replay, path, textures=textures)
+    return export_html(replay, path, textures=textures, texture_size=texture_size)
