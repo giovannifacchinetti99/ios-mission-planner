@@ -6,6 +6,7 @@ repeated with the same code, and a difference can be traced to a change of
 the code rather than of the inputs.
 """
 
+import os
 import platform
 import subprocess
 from functools import lru_cache
@@ -46,7 +47,8 @@ def provenance():
     Author: Giovanni Facchinetti, 2026
     """
 
-    commit = _git("rev-parse", "HEAD")
+    # outside a clone (a Docker image) the commit can be given by the environment
+    commit = _git("rev-parse", "HEAD") or os.environ.get("IOS_GIT_COMMIT") or None
     dirty = None
     if commit:
         status = _git("status", "--porcelain", "--untracked-files=no", "--", "src")

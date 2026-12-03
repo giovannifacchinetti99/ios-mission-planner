@@ -12,6 +12,24 @@ export interface RunStatus {
 }
 
 const STORAGE_KEY = 'ios-replay-server';
+let detected: string | null = null;
+
+/**
+ * Look for a server at the address of the page itself, as when the viewer
+ * is served by the Docker image of the server.
+ */
+export async function detectServer(): Promise<string | null> {
+  if (location.protocol === 'file:') return null;
+  const base = new URL('.', location.href).href.replace(/\/$/, '');
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    const response = await fetch(`${base}/api/health`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (response.ok && (await response.json()).status === 'ok') detected = base;
+  } catch { /* a static site */ }
+  return detected;
+}
 
 export function serverUrl(): string | null {
   const fromQuery = new URLSearchParams(location.search).get('server');
@@ -20,7 +38,7 @@ export function serverUrl(): string | null {
     return fromQuery.replace(/\/$/, '');
   }
   const stored = localStorage.getItem(STORAGE_KEY);
-  return stored ? stored.replace(/\/$/, '') : null;
+  return stored ? stored.replace(/\/$/, '') : detected;
 }
 
 export function setServerUrl(url: string | null): void {

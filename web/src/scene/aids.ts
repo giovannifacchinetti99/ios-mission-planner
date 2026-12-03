@@ -194,7 +194,7 @@ void main() { vAlong = uv.y; gl_Position = projectionMatrix * modelViewMatrix * 
 uniform vec3 color; varying float vAlong;
 void main() {
 #include <logdepthbuf_fragment>
-  gl_FragColor = vec4(color, 0.10 * (1.0 - vAlong) + 0.02); }`,
+  gl_FragColor = vec4(color, 0.05 * (1.0 - vAlong) + 0.01); }`,
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
       }),
     );

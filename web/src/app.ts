@@ -16,7 +16,7 @@ import { buildChief, buildChiefGhost, buildDeputy, buildGhost, createMaterials, 
 import { clear, copyText, el, formatClock, formatDistance, formatNumber, formatSpeed, hideTooltip } from './ui/dom';
 import { editorPage, galleryPage, infoPage, loadReference, Modal, statusBadge, type GalleryEntry } from './ui/panels';
 import { PlotPanel, REFERENCE, SERIES, type PlotSpec } from './ui/plots';
-import { serverUrl, submitCampaignRun, follow } from './ui/server';
+import { detectServer, serverUrl, submitCampaignRun, follow } from './ui/server';
 import { intervals, Timeline } from './ui/timeline';
 
 type CameraMode = 'overview' | 'side' | 'chase' | 'port' | 'approach' | 'orbit';
@@ -363,6 +363,7 @@ export class App {
       try { textures = JSON.parse(textureText); } catch { /* keep the defaults */ }
     }
     const texturesReady = this.earth.loadTextures(textures, this.renderer);
+    void detectServer();
     for (const item of (params.get('layers') ?? '').split(',').filter(Boolean)) {
       const on = !item.startsWith('-');
       const key = item.replace(/^[-+]/, '');

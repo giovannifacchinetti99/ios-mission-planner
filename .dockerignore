@@ -1,0 +1,14 @@
+.git
+**/__pycache__
+**/.pytest_cache
+web/node_modules
+web/dist
+web/public/runs
+web/public/scenarios
+web/public/gallery.json
+web/public/defaults.json
+docs/book/_build
+examples
+replay-cache
+*.iosr
+.texture-cache
