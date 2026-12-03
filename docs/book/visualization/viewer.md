@@ -87,6 +87,13 @@ the commanded attitude. The line of sight of the relative sensor is green
 while it measures and red while it does not, and its field of view is drawn
 from the sensor. For a tumbling target, a green outline shows its estimated
 attitude, and the sensor view marks the keypoints that the camera detected.
+In the sensor view, *Save frame and label* writes the image of the camera,
+rendered at its own resolution and focal length, with a JSON label holding
+the true pose of the target in the camera frame and the pixels of its
+keypoints: a labelled synthetic image of the kind a keypoint detector is
+trained on (see the companion project ios-pose-estimation), taken from the
+same scene that the closed loop flew. A unit test of the viewer checks that
+these labels put the keypoints where the simulated camera detected them.
 The plumes come out of the nozzles that fire, and an arrow shows the force
 of the plumes on the chief when it is modelled.
 

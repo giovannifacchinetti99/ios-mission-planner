@@ -8,12 +8,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { bodyToSceneQuaternion, deputyInertial, LVLH_TO_SCENE_Q, lvlhArrayToScene, lvlhToScene } from './math/frames';
 import { base64ToBytes, decodeReplay, type Channel, type Replay } from './replay/format';
+import { cameraLabel } from './replay/camera';
 import { quaternionAt, scalarAt, TimeIndex, vectorAt } from './replay/sampler';
 import { Aids } from './scene/aids';
 import { CampaignView, OUTCOME_COLORS } from './scene/campaign';
 import { EarthSystem, type EarthTextureUrls } from './scene/earth';
 import { buildChief, buildChiefGhost, buildDeputy, buildGhost, createMaterials, type ChiefModel, type DeputyModel, type Materials } from './scene/spacecraft';
-import { clear, copyText, el, formatClock, formatDistance, formatNumber, formatSpeed, hideTooltip } from './ui/dom';
+import { clear, copyText, download, el, formatClock, formatDistance, formatNumber, formatSpeed, hideTooltip } from './ui/dom';
 import { editorPage, galleryPage, infoPage, loadReference, Modal, statusBadge, type GalleryEntry } from './ui/panels';
 import { PlotPanel, REFERENCE, SERIES, type PlotSpec } from './ui/plots';
 import { detectServer, serverUrl, submitCampaignRun, follow } from './ui/server';
@@ -209,11 +210,14 @@ export class App {
     ui.reticle = el('div', { class: 'reticle' });
     ui.keypoints = el('canvas', { class: 'keypoints' });
     ui.readout = el('div', { class: 'camera-readout' });
+    ui.saveFrame = el('button', { class: 'btn camera-save', type: 'button', text: 'Save frame and label',
+      title: 'The image of the camera, 1024 x 1024, and the true pose of the target with its keypoints (JSON)' });
+    ui.saveFrame.addEventListener('click', () => this.saveCameraFrame());
     ui.message = el('div', { class: 'message' });
     ui.loading = el('div', { class: 'loading', text: 'Loading...' });
     ui.credits = el('div', { class: 'credits', text: 'Earth: NASA Blue Marble, Black Marble, VIIRS/MODIS via GIBS' });
     ui.toast = el('div', { class: 'panel toast' });
-    root(this.root, ui.labels, ui.keypoints, ui.reticle, ui.readout, ui.credits, ui.toast, this.modal.element, ui.message, ui.loading);
+    root(this.root, ui.labels, ui.keypoints, ui.reticle, ui.readout, ui.saveFrame, ui.credits, ui.toast, this.modal.element, ui.message, ui.loading);
 
     window.addEventListener('keydown', (event) => {
       if (this.modal.isOpen || (event.target as HTMLElement).closest('input, textarea, select')) return;
@@ -274,6 +278,7 @@ export class App {
     for (const b of this.ui.cams.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('active', b.dataset.cam === mode);
     this.ui.reticle.style.display = mode === 'port' ? 'block' : 'none';
     this.ui.readout.style.display = mode === 'port' ? 'block' : 'none';
+    this.ui.saveFrame.style.display = mode === 'port' && this.replay?.header.geometry?.pose_camera ? 'block' : 'none';
     this.applyLayers();
   }
 
@@ -1118,6 +1123,50 @@ export class App {
     this.ui.hud.append(pill, table, el('div', { class: 'small muted', style: 'margin-top:6px',
       text: 'Coarse samples of each run; ask for the full replay of a run in the panel on the right.' }));
     void hideTooltip;
+  }
+
+  /**
+   * The image of the camera at this instant, rendered with its intrinsics,
+   * and its label: the true pose of the target in the camera frame and the
+   * pixels of its keypoints, as the pose-estimation datasets give them.
+   */
+  private saveCameraFrame(): void {
+    const header = this.replay?.header;
+    const geometry = header?.geometry;
+    const pose = geometry?.pose_camera;
+    if (!header || !geometry || !pose || !this.index || !this.deputy) return;
+    const [k, f] = this.index.locate(this.time);
+    const ch = this.ch;
+    const truth = cameraLabel(header, quaternionAt(ch.att!, k, f, [0, 0, 0, 1]),
+      ch.chief_att ? quaternionAt(ch.chief_att, k, f, [0, 0, 0, 1]) : null, vectorAt(ch.rel_pos!, k, f, [0, 0, 0], 3));
+    if (!truth) return;
+    const label = {
+      time: this.time, run: header.title, scenario_hash: header.scenario_hash,
+      camera: { focal_px: pose.focal, width: pose.width, height: pose.height, frame: 'x right, y down, z along the boresight' },
+      rotation_chief_to_camera: truth.rotation,
+      translation_m: truth.translation,
+      keypoints_body_m: geometry.keypoints ?? [],
+      keypoints_px: truth.keypoints,
+    };
+
+    // render the sensor view at the size and field of view of the camera
+    const width = this.root.clientWidth, height = this.root.clientHeight;
+    const aspect = this.camera.aspect;
+    this.renderer.setSize(pose.width, pose.height, false);
+    this.camera.aspect = pose.width / pose.height;
+    this.camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(pose.height / 2 / pose.focal));
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+    const image = this.renderer.domElement.toDataURL('image/png');
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+
+    const stem = `frame_${Math.round(this.time)}s`;
+    const link = el('a', { href: image, download: `${stem}.png` });
+    document.body.append(link); link.click(); link.remove();
+    download(`${stem}.json`, JSON.stringify(label, null, 1), 'application/json');
+    this.toast(`Saved ${stem}.png and ${stem}.json`);
   }
 
   /** The keypoints that the camera detected, over the sensor view. */

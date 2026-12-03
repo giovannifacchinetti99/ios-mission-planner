@@ -29,6 +29,7 @@ python -m ios_mission_planner.replay gallery ../gallery -o public --workers 4
 | --- | --- |
 | `src/replay/format.ts` | reads replay files: gzip, header, typed channels |
 | `src/replay/sampler.ts` | time lookup and interpolation of the channels |
+| `src/replay/camera.ts` | label of a frame of the pose camera: true pose and keypoint pixels |
 | `src/math/frames.ts` | LVLH, scene, inertial and Earth-fixed frames |
 | `src/scene/earth.ts` | the Earth, its atmosphere, the stars, the Sun, the orbits |
 | `src/scene/spacecraft.ts` | the two spacecraft, built from the geometry of the replay, and the plumes |
