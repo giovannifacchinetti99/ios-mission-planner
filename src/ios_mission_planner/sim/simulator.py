@@ -28,6 +28,7 @@ from ios_mission_planner.illumination.sun import julian_date_from_datetime, sun_
 from ios_mission_planner.linalg import cross3, norm3
 from ios_mission_planner.sim.config import SimulationConfig
 from ios_mission_planner.sim.docking import PortState, assess_contact, port_state
+from ios_mission_planner.sim.plume import pairs_layout, plume_load, surface_patches
 from ios_mission_planner.sim.supervisor import SupervisorSample
 from ios_mission_planner.sim.truth import TruthModel
 
@@ -99,6 +100,12 @@ class SimulationResult:
         Whether the chief is in the shadow of the Earth.
     events : list of (time, phase, note)
         Phase changes and burns.
+    plume_force, plume_torque : numpy.ndarray, shape (n, 3), or None
+        Force of the plumes of the deputy on the chief, LVLH [N], and
+        their torque about its center of mass, chief body axes [N m];
+        only when plume impingement is simulated.
+    plume_pressure : numpy.ndarray or None
+        Largest pressure of the plumes on the surface of the chief [Pa].
     chief_state : numpy.ndarray, shape (n, 6)
         True inertial position and velocity of the chief [km, km/s].
     relative_position_covariance : numpy.ndarray, shape (n, 3, 3)
@@ -161,6 +168,9 @@ class SimulationResult:
     chief_state: np.ndarray = None
     relative_position_covariance: np.ndarray = None
     illumination: np.ndarray = None
+    plume_force: np.ndarray = None
+    plume_torque: np.ndarray = None
+    plume_pressure: np.ndarray = None
 
     @property
     def duration(self):
@@ -415,6 +425,13 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         "chief_state": np.zeros((n_max, 6)), "relative_position_covariance": np.zeros((n_max, 3, 3)),
         "illumination": np.zeros(n_max),
     }
+    plumes = bool(thr.plume_impingement)
+    if plumes:
+        layout = pairs_layout(deputy.shape.body_size)
+        chief_patches = surface_patches(chief.shape)
+        log["plume_force"] = np.zeros((n_max, 3))
+        log["plume_torque"] = np.zeros((n_max, 3))
+        log["plume_pressure"] = np.zeros(n_max)
 
     mass_estimate = deputy.mass
     applied_acceleration = np.zeros(3)
@@ -604,6 +621,24 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
             if deputy.wheels.desaturation_feedforward:
                 torque_command = torque_command - unloading
             wheel_torque = wheels.command(torque_command, wheel_momentum, dt)
+
+        # ------------------------------ plumes on the chief
+        if plumes:
+            load = None
+            forces = layout.thruster_forces(actual)
+            firing = forces > 0.0
+            if firing.any():
+                nozzles = relative[:3] + layout.positions[firing] @ body_to_lvlh.T
+                exhausts = -(layout.directions[firing] @ body_to_lvlh.T)
+                load = plume_load(nozzles, exhausts, forces[firing], chief_patches.transformed(chief_rotation),
+                                  exponent=thr.plume_cosine_exponent)
+            if load is not None:
+                truth.set_chief_loads(lvlh.T @ load.force, chief_rotation.T @ load.torque)
+                log["plume_force"][k] = load.force
+                log["plume_torque"][k] = chief_rotation.T @ load.torque
+                log["plume_pressure"][k] = load.max_pressure
+            else:
+                truth.set_chief_loads()
 
         # ------------------------------ log
         log["t"][k] = t

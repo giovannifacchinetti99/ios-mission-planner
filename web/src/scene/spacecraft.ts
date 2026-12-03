@@ -353,10 +353,11 @@ export function deputyThrusters(geometry: SpacecraftGeometry): Thruster[] {
     for (const sign of [1, -1]) {
       const exhaust = new THREE.Vector3().setComponent(axis, -sign);
       const other = (axis + 1) % 3, third = (axis + 2) % 3;
+      // a balanced pair on diagonally opposite corners, as in sim.plume.pairs_layout
       for (const s of [1, -1]) {
         const position = exhaust.clone().multiplyScalar(size.getComponent(axis) / 2);
         position.setComponent(other, s * size.getComponent(other) * 0.36);
-        position.setComponent(third, -size.getComponent(third) * 0.36);
+        position.setComponent(third, s * size.getComponent(third) * 0.36);
         thrusters.push({ position, exhaust, axis, sign });
       }
     }

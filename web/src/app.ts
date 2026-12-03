@@ -54,6 +54,7 @@ export class App {
   private chief: ChiefModel | null = null;
   private deputy: DeputyModel | null = null;
   private ghost: THREE.Group | null = null;
+  private plumeArrow: THREE.ArrowHelper | null = null;
   private aids: Aids | null = null;
   private campaign: CampaignView | null = null;
   private trajectoryExtent = 100;
@@ -444,6 +445,7 @@ export class App {
     this.labels = [];
     this.chief = this.deputy = null;
     this.ghost = null;
+    this.plumeArrow = null;
     this.aids = null;
     this.campaign = null;
   }
@@ -483,7 +485,7 @@ export class App {
     const header = replay.header;
     const names = ['t', 'phase', 'rel_pos', 'att', 'att_cmd', 'est_pos', 'est_cov', 'est_std', 'thrust', 'sun', 'illum', 'eclipse',
       'chief_eci', 'port_axial', 'port_lateral', 'port_closing', 'att_err', 'att_knowledge_err', 'dv', 'wheel_h', 'meas_valid',
-      'rel_vel', 'chief_att', 'capture_stroke', 'capture_force'];
+      'rel_vel', 'chief_att', 'capture_stroke', 'capture_force', 'plume_force', 'plume_pressure'];
     this.ch = {};
     for (const name of names) this.ch[name] = replay.channels.get(name);
     const t = this.ch.t!.data as Float64Array;
@@ -491,6 +493,11 @@ export class App {
     this.t0 = this.index.start;
     this.t1 = this.index.end;
 
+    if (this.ch.plume_force) {
+      this.plumeArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xff9b4a, 0.25, 0.14);
+      this.plumeArrow.visible = false;
+      this.content.add(this.plumeArrow);
+    }
     this.aids = new Aids(header, t, this.ch.rel_pos!, this.ch.phase);
     this.content.add(this.aids.group);
     if (this.deputy) this.deputy.group.add(this.aids.fov);
@@ -635,6 +642,14 @@ export class App {
       const limit = Number((header.scenario as any)?.deputy?.wheels?.max_momentum ?? 1);
       specs.push({ id: 'wheels', title: 'Wheel momentum', unit: '% of capacity', t, yMin: -100, yMax: 100,
         series: ['x', 'y', 'z'].map((axis, j) => ({ label: axis, color: SERIES[j], y: column(ch.wheel_h, j, 100 / limit) })) });
+    }
+    if (ch.plume_force) {
+      const magnitude = new Float32Array(n);
+      for (let k = 0; k < n; k++) {
+        magnitude[k] = 1000 * Math.hypot(ch.plume_force.data[3 * k], ch.plume_force.data[3 * k + 1], ch.plume_force.data[3 * k + 2]);
+      }
+      specs.push({ id: 'plume', title: 'Plume force on the target', unit: 'mN', t,
+        series: [{ label: 'plume force', color: SERIES[1], y: magnitude }] });
     }
     if (ch.capture_force) {
       specs.push({ id: 'capture', title: 'Capture: force at the interface', unit: 'N', t,
@@ -958,6 +973,17 @@ export class App {
         }
       }
     }
+    if (this.plumeArrow && ch.plume_force) {
+      const force = vectorAt(ch.plume_force, k, 0, [0, 0, 0], 3);
+      const magnitude = Math.hypot(force[0], force[1], force[2]);
+      this.plumeArrow.visible = magnitude > 1e-5 && this.layers.plumes && this.mode !== 'port';
+      if (this.plumeArrow.visible) {
+        const port = this.replay!.header.geometry!.chief.port_position as number[];
+        this.plumeArrow.position.copy(lvlhToScene(port[0], port[1], port[2]));
+        this.plumeArrow.setDirection(lvlhArrayToScene(force, 0, new THREE.Vector3()).normalize());
+        this.plumeArrow.setLength(Math.min(0.4 + 60 * magnitude, 4), 0.25, 0.14);
+      }
+    }
     if (ch.capture_stroke && this.deputy) {
       const stroke = scalarAt(ch.capture_stroke, k, f);
       const axis = new THREE.Vector3(...(this.replay!.header.geometry!.deputy.port_axis as number[])).normalize();
@@ -994,6 +1020,10 @@ export class App {
     }
     rows.push(['Lighting', illumination >= 0.999 ? 'sunlit' : illumination <= 0.001 ? 'eclipse' : `penumbra ${(100 * illumination).toFixed(0)}%`]);
     if (ch.meas_valid) rows.push(['Relative sensor', ch.meas_valid.data[k] ? 'measuring' : 'no measurement']);
+    if (ch.plume_force) {
+      const force = vectorAt(ch.plume_force, k, 0, [0, 0, 0], 3);
+      rows.push(['Plume on target', `${(1000 * Math.hypot(force[0], force[1], force[2])).toFixed(1)} mN`]);
+    }
 
     const hud = this.ui.hud;
     clear(hud);

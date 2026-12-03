@@ -26,6 +26,7 @@ from ios_mission_planner.gnc.mission_manager import PHASE_LABELS, Phase
 from ios_mission_planner.illumination.sun import julian_date_from_datetime
 from ios_mission_planner.replay.container import Channel, Replay
 from ios_mission_planner.replay.provenance import provenance
+from ios_mission_planner.sim.plume import pairs_layout
 from ios_mission_planner.sim.serialization import config_hash, config_to_dict
 
 PHASE_COLORS = {
@@ -207,7 +208,20 @@ def run_summary(result):
         "contact": contact_table(result),
         "final_navigation_error": float(np.linalg.norm(estimate_error)),
         "max_wheel_momentum": float(np.abs(result.wheel_momentum).max()),
+        **_plume_summary(result),
     }
+
+
+def _plume_summary(result):
+    if result.plume_force is None:
+        return {}
+    magnitude = np.linalg.norm(result.plume_force, axis=1)
+    dt = np.diff(result.t, append=result.t[-1])
+    return {"plume": {
+        "max_force": float(magnitude.max()),
+        "max_pressure": float(result.plume_pressure.max()),
+        "impulse": float(np.sum(magnitude * dt)),
+    }}
 
 
 def _shape(shape):
@@ -244,6 +258,7 @@ def geometry(config):
             "sensor_max_range": float(sensors.relative_max_range),
             "max_thrust": float(deputy.thrusters.max_force),
             "mass": float(deputy.mass),
+            "thrusters": pairs_layout(deputy.shape.body_size).as_dict(),
         },
     }
 
@@ -352,6 +367,9 @@ def replay_from_result(result, title=None, description=None, far_step=5, near_ra
         )
     if result.illumination is not None:
         data["illum"] = Channel(take(result.illumination), "", "fraction of the solar disc visible")
+    if result.plume_force is not None:
+        data["plume_force"] = Channel(take(result.plume_force), "N", "force of the plumes on the chief, LVLH")
+        data["plume_pressure"] = Channel(take(result.plume_pressure), "Pa", "largest plume pressure on the chief")
     if lvlh is not None:
         data["chief_eci"] = Channel(take(result.chief_state, np.float64), "km, km/s", "inertial state of the chief")
         for name, quaternions, text in (

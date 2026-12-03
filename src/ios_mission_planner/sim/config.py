@@ -126,6 +126,10 @@ class ThrusterConfig:
     misalignment: np.ndarray = _array(0.0, 0.0, 0.0)        # rotation vector [rad]
     pulse_noise_std: float = 0.01
     center_of_mass_offset: np.ndarray = _array(0.0, 0.0, 0.0)
+    # the plumes of the thrusters push on the chief (see sim.plume); the
+    # thrusters then sit in balanced pairs at the corners of the faces
+    plume_impingement: bool = False
+    plume_cosine_exponent: float = 4.0        # of the far-field cosine law of the plume
 
 
 @dataclass
