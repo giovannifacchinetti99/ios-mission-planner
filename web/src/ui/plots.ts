@@ -41,6 +41,8 @@ export interface PlotSpec {
   pointLabel?: (index: number) => string;
   /** Called when a sample is clicked, instead of seeking to its time. */
   onPick?: (index: number) => void;
+  /** The sample to mark, when it is not the one at the current time (the selected run of a campaign). */
+  cursorIndex?: () => number;
   /** Rectangle drawn on the plot, such as the limits at contact, in data units. */
   box?: { x0: number; x1: number; y0: number; y1: number; label: string };
 }
@@ -97,8 +99,7 @@ export class Plot {
   private time = 0;
   private hoverIndex: number | null = null;
 
-  constructor(readonly spec: PlotSpec, private readonly locate: (time: number) => [number, number],
-    private readonly onSeek: (time: number) => void) {
+  constructor(readonly spec: PlotSpec, private readonly onSeek: (time: number) => void) {
     this.canvas = el('canvas', { 'aria-label': spec.title, role: 'img' });
     const legend = el('div', { class: 'plot-legend' });
     const named = spec.series.filter((s) => !s.markerOnly);
@@ -286,7 +287,7 @@ export class Plot {
     g.drawImage(this.cache, 0, 0);
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-    const [k, f] = this.locate(time);
+    const [k, f] = this.spec.cursorIndex ? [this.spec.cursorIndex(), 0] : this.localLocate(time);
     const index = this.hoverIndex ?? k;
     const a = this.area;
     const xs = this.xs();
@@ -314,6 +315,21 @@ export class Plot {
       g.lineWidth = 2;
       g.beginPath(); g.arc(px, py, series.markerOnly ? 4.5 : 3.5, 0, Math.PI * 2); g.fill(); g.stroke();
     }
+  }
+
+  /** Sample and fraction of a time in the times of this plot, which may be a part of the run. */
+  private localLocate(time: number): [number, number] {
+    const t = this.spec.t;
+    const n = t.length;
+    if (n === 0 || time <= t[0]) return [0, 0];
+    if (time >= t[n - 1]) return [n - 1, 0];
+    let low = 0, high = n - 1;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (t[middle] <= time) low = middle; else high = middle;
+    }
+    const span = t[high] - t[low];
+    return [low, span > 0 ? (time - t[low]) / span : 0];
   }
 
   private nearestIndex(event: PointerEvent | MouseEvent): number | null {
@@ -377,14 +393,14 @@ export class PlotPanel {
   private plots: Plot[] = [];
   private shown = new Set<string>();
 
-  constructor(private readonly locate: (time: number) => [number, number], private readonly onSeek: (time: number) => void) {
+  constructor(private readonly onSeek: (time: number) => void) {
     this.chips = el('div', { class: 'plot-chips' });
     this.row = el('div', { class: 'plot-row' });
     this.element = el('div', { class: 'panel plots' }, this.chips, this.row);
   }
 
   setPlots(specs: PlotSpec[], initiallyShown: string[]): void {
-    this.plots = specs.map((spec) => new Plot(spec, this.locate, this.onSeek));
+    this.plots = specs.map((spec) => new Plot(spec, this.onSeek));
     this.shown = new Set(initiallyShown.filter((id) => specs.some((s) => s.id === id)));
     this.chips.replaceChildren(el('span', { class: 'muted small', text: 'Plots' }));
     for (const plot of this.plots) {

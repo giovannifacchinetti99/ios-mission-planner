@@ -275,6 +275,34 @@ class DockingLimits:
 
 
 @dataclass
+class CaptureConfig:
+    """
+    The soft-capture system of the deputy and what happens after first
+    contact (see sim.capture). Off by default: the simulation then ends at
+    first contact, as before.
+    """
+
+    enabled: bool = False
+    axial_stiffness: float = 600.0            # of the platform [N/m]
+    axial_damping: float = 160.0              # [N s/m]
+    lateral_stiffness: float = 2000.0         # guide petals before latching, platform after [N/m]
+    lateral_damping: float = 300.0            # [N s/m]
+    angular_stiffness: float = 400.0          # [N m/rad]
+    angular_damping: float = 120.0            # [N m s/rad]
+    latch_stroke: float = 0.02                # compression at which the latches engage [m]
+    capture_radius: float = 0.08              # largest lateral offset the latches accept [m]
+    capture_angle_deg: float = 5.0            # largest angle between the port axes
+    max_stroke: float = 0.15                  # retraction to the hard dock [m]
+    retraction_speed: float = 0.01            # [m/s]
+    settle_speed: float = 0.002               # attenuation complete below this relative speed [m/s]
+    settle_rate_deg_s: float = 0.05
+    rebound_distance: float = 0.05            # separation that ends a failed capture [m]
+    max_duration: float = 120.0               # [s]
+    step: float = 0.004                       # of the integration [s]
+    sample: float = 0.05                      # of the recorded histories [s]
+
+
+@dataclass
 class InitialConditions:
     """
     Where the simulation starts. start_hold selects the hold point the
@@ -352,3 +380,4 @@ class SimulationConfig:
     docking_limits: DockingLimits = field(default_factory=DockingLimits)
     initial: InitialConditions = field(default_factory=InitialConditions)
     failures: FailureConfig = field(default_factory=FailureConfig)
+    capture: CaptureConfig = field(default_factory=CaptureConfig)

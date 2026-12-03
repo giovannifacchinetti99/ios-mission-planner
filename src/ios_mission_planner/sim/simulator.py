@@ -27,6 +27,7 @@ from ios_mission_planner.illumination.lighting import port_lighting_timeline
 from ios_mission_planner.illumination.sun import julian_date_from_datetime, sun_direction, sun_position
 from ios_mission_planner.linalg import cross3, norm3
 from ios_mission_planner.sim.config import SimulationConfig
+from ios_mission_planner.sim.capture import CaptureBody, simulate_capture
 from ios_mission_planner.sim.docking import PortState, assess_contact, port_state
 from ios_mission_planner.sim.plume import pairs_layout, plume_load, surface_patches
 from ios_mission_planner.sim.supervisor import SupervisorSample
@@ -106,6 +107,11 @@ class SimulationResult:
         only when plume impingement is simulated.
     plume_pressure : numpy.ndarray or None
         Largest pressure of the plumes on the surface of the chief [Pa].
+    capture : ios_mission_planner.sim.capture.CaptureResult or None
+        What happened after first contact, when capture is simulated;
+        its times count from first contact, at contact_time.
+    contact_time : float or None
+        Time of first contact [s].
     chief_state : numpy.ndarray, shape (n, 6)
         True inertial position and velocity of the chief [km, km/s].
     relative_position_covariance : numpy.ndarray, shape (n, 3, 3)
@@ -171,6 +177,8 @@ class SimulationResult:
     plume_force: np.ndarray = None
     plume_torque: np.ndarray = None
     plume_pressure: np.ndarray = None
+    capture: object = None
+    contact_time: float = None
 
     @property
     def duration(self):
@@ -444,6 +452,8 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
     sun = sun_direction(jd0)
     sun_km = sun_position(jd0)
     previous_port = None
+    previous_relative = None
+    contact_inputs = None
     outcome, contact_state, contact = TIMEOUT, None, None
 
     failures = config.failures
@@ -497,12 +507,16 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
             fraction = previous_port.axial_distance / (previous_port.axial_distance - ports.axial_distance)
             contact_state = _interpolate_port(previous_port, ports, fraction)
             contact = assess_contact(contact_state, config.docking_limits)
+            contact_inputs = (t - (1.0 - fraction) * dt,
+                              previous_relative + fraction * (relative - previous_relative),
+                              body_to_lvlh.copy(), rate_relative.copy(), truth.mass)
             if manager.phase != Phase.FINAL_APPROACH:
                 outcome = COLLISION
             else:
                 outcome = DOCKED if contact.success else CONTACT_OUT_OF_LIMITS
             manager.notify_contact(t)
         previous_port = ports
+        previous_relative = relative
 
         # ------------------------------ sensors and navigation update
         attitude_filter = mekf_update(attitude_filter, star_tracker.measure(quaternion, rng),
@@ -706,8 +720,30 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         k += 1
 
     result = {name: values[:k + 1] for name, values in log.items()}
+
+    capture, contact_time, capture_events = None, None, []
+    if contact_inputs is not None:
+        contact_time = contact_inputs[0]
+    if contact_inputs is not None and config.capture.enabled and outcome in (DOCKED, CONTACT_OUT_OF_LIMITS):
+        _, start, deputy_rotation, deputy_rate, deputy_mass = contact_inputs
+        capture = simulate_capture(
+            config.capture,
+            CaptureBody(deputy_mass, inertia, np.asarray(deputy.port_position_body, dtype=float),
+                        np.asarray(deputy.port_axis_body, dtype=float)),
+            CaptureBody(chief.mass, np.asarray(chief.inertia, dtype=float),
+                        np.asarray(chief.port_position, dtype=float), np.asarray(chief.port_axis, dtype=float)),
+            start[:3], start[3:], deputy_rotation, deputy_rate, chief_rotation,
+        )
+        for when, phase, note in ((capture.latch_time, Phase.CAPTURE, "capture: latches engaged"),
+                                  (capture.settle_time, Phase.RETRACTION, "capture: motion attenuated, retraction"),
+                                  (capture.hard_dock_time, Phase.DOCKED, "capture: hard docked")):
+            if when is not None:
+                capture_events.append((contact_time + when, phase, note))
+        if capture.outcome == "rebound":
+            capture_events.append((contact_time + capture.t[-1], Phase.CAPTURE, "capture failed: rebound"))
+
     # sorted by time, the supervisor's after the manager's at the same time
-    events = sorted(manager.events + supervisor_events, key=lambda event: event[0])
+    events = sorted(manager.events + supervisor_events + capture_events, key=lambda event: event[0])
 
     return SimulationResult(
         **result, events=[(time, PHASE_LABELS[phase], note) for time, phase, note in events],
@@ -715,6 +751,7 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         abort_reason=manager.abort_reason, config=config,
         hold_positions=[p.copy() for p in manager.hold_positions],
         contact_position=manager.contact_position.copy(),
+        capture=capture, contact_time=contact_time,
     )
 
 

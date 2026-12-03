@@ -20,6 +20,12 @@ class Phase(IntEnum):
     FINAL_APPROACH = 5
     DOCKED = 6
     ABORT = 7
+    # far range, before the first hold point (see gnc.far_range)
+    PHASING = 8
+    HOMING = 9
+    # after first contact (see sim.capture)
+    CAPTURE = 10
+    RETRACTION = 11
 
 
 PHASE_LABELS = {
@@ -31,6 +37,10 @@ PHASE_LABELS = {
     Phase.FINAL_APPROACH: "final approach",
     Phase.DOCKED: "docked",
     Phase.ABORT: "abort",
+    Phase.PHASING: "phasing",
+    Phase.HOMING: "homing to S1",
+    Phase.CAPTURE: "capture and attenuation",
+    Phase.RETRACTION: "retraction",
 }
 
 _HOLD_PHASES = (Phase.HOLD_FAR, Phase.HOLD_MID, Phase.HOLD_NEAR)

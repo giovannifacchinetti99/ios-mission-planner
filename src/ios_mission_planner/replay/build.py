@@ -152,6 +152,8 @@ def _event_kind(phase_label, note):
     text = (note or "").lower()
     if text.startswith("supervisor"):
         return "supervisor"
+    if text.startswith("capture"):
+        return "capture"
     if "burn" in text:
         return "burn"
     if phase_label == PHASE_LABELS[Phase.ABORT]:
@@ -161,18 +163,85 @@ def _event_kind(phase_label, note):
     return "phase"
 
 
-def phase_table(result):
+def phase_table(result, t=None, phase=None):
     """Phases flown, with label, colour and time span, in the order flown."""
 
+    t = result.t if t is None else t
+    phase = result.phase if phase is None else phase
     phases = []
-    changes = np.concatenate([[0], np.flatnonzero(np.diff(result.phase) != 0) + 1, [len(result.t)]])
+    changes = np.concatenate([[0], np.flatnonzero(np.diff(phase) != 0) + 1, [len(t)]])
     for start, end in zip(changes[:-1], changes[1:]):
-        phase = Phase(int(result.phase[start]))
+        current = Phase(int(phase[start]))
         phases.append({
-            "id": int(phase), "label": PHASE_LABELS[phase], "color": phase_color(phase),
-            "start": float(result.t[start]), "end": float(result.t[min(end, len(result.t) - 1)]),
+            "id": int(current), "label": PHASE_LABELS[current], "color": phase_color(current),
+            "start": float(t[start]), "end": float(t[min(end, len(t) - 1)]),
         })
     return phases
+
+
+_CAPTURE_PHASES = {0: Phase.CAPTURE, 1: Phase.CAPTURE, 2: Phase.RETRACTION, 3: Phase.DOCKED, 4: Phase.CAPTURE}
+
+
+def _append_capture(result, data):
+    """
+    Continue the channels of a replay past first contact with the capture:
+    the relative pose and the stroke from sim.capture, the other channels
+    held at their last value, the chief moving on along its orbit.
+    """
+
+    capture, start = result.capture, result.contact_time
+    last_time = float(data["t"].data[-1])
+    keep = start + capture.t > last_time + 1e-9
+    times = start + capture.t[keep]
+    m = int(keep.sum())
+    if m == 0:
+        return
+    n = len(data["t"].data)
+
+    def extend(name, values):
+        channel = data[name]
+        values = np.asarray(values, dtype=channel.data.dtype).reshape((m,) + channel.data.shape[1:])
+        data[name] = Channel(np.concatenate([channel.data, values]), channel.unit, channel.description)
+
+    quaternions = quaternions_from_matrices(capture.deputy_rotation[keep])
+    if quaternions[0] @ data["att"].data[-1] < 0.0:
+        quaternions = -quaternions
+    stroke = capture.stroke[keep]
+    rate = np.gradient(capture.stroke, capture.t)[keep] if len(capture.t) > 1 else np.zeros(m)
+    overrides = {
+        "t": times, "phase": [int(_CAPTURE_PHASES[p]) for p in capture.phase[keep]],
+        "rel_pos": capture.deputy_position[keep], "rel_vel": capture.deputy_velocity[keep],
+        "est_pos": capture.deputy_position[keep], "est_vel": capture.deputy_velocity[keep],
+        "att": quaternions, "att_cmd": quaternions, "att_est": quaternions,
+        "thrust": np.zeros((m, 3)), "acc_cmd": np.zeros((m, 3)),
+        "port_axial": -stroke, "port_closing": rate,
+    }
+    if "chief_eci" in data:
+        # the chief keeps flying: a rotation about its orbit normal at the mean motion
+        last = data["chief_eci"].data[-1].astype(float)
+        r, v = last[:3], last[3:]
+        h = np.cross(r, v)
+        axis = h / np.linalg.norm(h)
+        rate_orbit = np.linalg.norm(h) / (r @ r)
+        rows = []
+        for tau in times - last_time:
+            angle = rate_orbit * tau
+            c, s_ = np.cos(angle), np.sin(angle)
+            rotate = lambda x: x * c + np.cross(axis, x) * s_ + axis * (axis @ x) * (1 - c)
+            rows.append(np.concatenate([rotate(r), rotate(v)]))
+        overrides["chief_eci"] = np.array(rows)
+    for name in list(data):
+        if name in overrides:
+            extend(name, overrides[name])
+        else:
+            extend(name, np.repeat(data[name].data[-1:], m, axis=0))
+
+    data["capture_stroke"] = Channel(np.concatenate([np.zeros(n), np.maximum(stroke, 0.0)]).astype(np.float32), "m",
+                                     "compression of the soft-capture platform")
+    data["capture_force"] = Channel(np.concatenate([np.zeros(n), capture.force[keep]]).astype(np.float32), "N",
+                                    "magnitude of the force at the docking interface")
+    data["capture_torque"] = Channel(np.concatenate([np.zeros(n), capture.torque[keep]]).astype(np.float32), "N m",
+                                     "magnitude of the torque at the docking interface")
 
 
 def contact_table(result):
@@ -209,6 +278,7 @@ def run_summary(result):
         "final_navigation_error": float(np.linalg.norm(estimate_error)),
         "max_wheel_momentum": float(np.abs(result.wheel_momentum).max()),
         **_plume_summary(result),
+        **({"capture": result.capture.summary()} if getattr(result, "capture", None) is not None else {}),
     }
 
 
@@ -385,6 +455,9 @@ def replay_from_result(result, title=None, description=None, far_step=5, near_ra
             channel = Channel(np.asarray(channel))
         data[name] = Channel(np.asarray(channel.data)[index], channel.unit, channel.description)
 
+    if getattr(result, "capture", None) is not None:
+        _append_capture(result, data)
+
     event_list = [
         {"t": float(t), "phase": label, "label": note or label, "kind": _event_kind(label, note)}
         for t, label, note in result.events
@@ -404,7 +477,7 @@ def replay_from_result(result, title=None, description=None, far_step=5, near_ra
         "summary": run_summary(result),
         "frame": frame_info(config),
         "geometry": geometry(config),
-        "phases": phase_table(result),
+        "phases": phase_table(result, data["t"].data, data["phase"].data),
         "events": event_list,
         "hold_points": [np.asarray(p, dtype=float).tolist() for p in result.hold_positions],
         "contact_position": (None if result.contact_position is None

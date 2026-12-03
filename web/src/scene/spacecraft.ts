@@ -37,11 +37,13 @@ export function createMaterials(): Materials {
   roughness.repeat.set(1.6, 1.6);
   return {
     gold: new THREE.MeshPhysicalMaterial({
-      color: 0xdcab48, metalness: 0.78, roughness: 0.4, normalMap: normal, normalScale: new THREE.Vector2(0.75, 0.75),
+      color: 0xd9a441, metalness: 0.4, roughness: 0.42, normalMap: normal, normalScale: new THREE.Vector2(0.32, 0.32),
+      clearcoat: 0.45, clearcoatRoughness: 0.28,
       roughnessMap: roughness,
     }),
     amber: new THREE.MeshPhysicalMaterial({
-      color: 0xc9903f, metalness: 0.7, roughness: 0.42, normalMap: normal, normalScale: new THREE.Vector2(0.6, 0.6),
+      color: 0xc98a3c, metalness: 0.35, roughness: 0.45, normalMap: normal, normalScale: new THREE.Vector2(0.3, 0.3),
+      clearcoat: 0.4, clearcoatRoughness: 0.3,
       roughnessMap: roughness,
     }),
     white: new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.62, metalness: 0.02, map: radiatorTexture() }),

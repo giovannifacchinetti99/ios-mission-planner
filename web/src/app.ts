@@ -129,7 +129,7 @@ export class App {
     this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.02;
 
-    this.plots = new PlotPanel((time) => this.locate(time), (time) => this.seek(time));
+    this.plots = new PlotPanel((time) => this.seek(time));
     this.buildInterface();
     this.bindPointer();
     window.addEventListener('resize', () => this.resize());
@@ -569,11 +569,6 @@ export class App {
 
   // ------------------------------------------------------------------ plots and panels
 
-  private locate(time: number): [number, number] {
-    if (this.index) return this.index.locate(time);
-    return [0, 0];
-  }
-
   private runPlots(replay: Replay): PlotSpec[] {
     const header = replay.header;
     const ch = this.ch;
@@ -587,7 +582,12 @@ export class App {
       return out;
     };
     if (ch.port_axial) {
+      // after first contact the distance is the stroke of the capture: shown in its own plot
       const axial = column(ch.port_axial, 0);
+      if (ch.capture_stroke) {
+        const capturing = new Set((header.phases ?? []).filter((p) => p.id === 10 || p.id === 11).map((p) => p.id));
+        for (let k = 0; k < n; k++) if (ch.phase && capturing.has(ch.phase.data[k])) axial[k] = NaN;
+      }
       specs.push({ id: 'range', title: 'Distance between the ports', unit: 'm', t, logY: true,
         series: [{ label: 'distance', color: SERIES[0], y: axial }], bands: eclipses,
         format: (v) => formatNumber(v) });
@@ -651,9 +651,15 @@ export class App {
       specs.push({ id: 'plume', title: 'Plume force on the target', unit: 'mN', t,
         series: [{ label: 'plume force', color: SERIES[1], y: magnitude }] });
     }
-    if (ch.capture_force) {
-      specs.push({ id: 'capture', title: 'Capture: force at the interface', unit: 'N', t,
-        series: [{ label: 'force', color: SERIES[0], y: column(ch.capture_force, 0) }] });
+    if (ch.capture_force && ch.capture_stroke) {
+      // only the minute after contact
+      const start = (header.phases ?? []).find((p) => p.id === 10)?.start ?? 0;
+      const first = t.findIndex((v) => v >= start - 2);
+      const slice = <T extends ArrayLike<number>>(values: T) => Array.prototype.slice.call(values, Math.max(first, 0)) as number[];
+      specs.push({ id: 'capture', title: 'Capture: force at the interface', unit: 'N', t: slice(t),
+        series: [{ label: 'force', color: SERIES[0], y: slice(column(ch.capture_force, 0)) }] });
+      specs.push({ id: 'stroke', title: 'Capture: stroke of the platform', unit: 'cm', t: slice(t),
+        series: [{ label: 'stroke', color: SERIES[0], y: slice(column(ch.capture_stroke, 0, 100)) }] });
     }
     for (const extra of header.series ?? []) {
       const c = replay.channels.get(extra.channel);
@@ -694,13 +700,15 @@ export class App {
         format: (v) => formatNumber(v),
         pointLabel: (k) => `seed ${runs[k].seed} · lateral ${formatNumber(lateral[k])} m`,
         onPick: (k) => this.selectRun(k),
+        cursorIndex: () => Math.max(this.campaign?.selection ?? 0, 0),
       });
     }
     const dv = replay.channels.get('delta_v');
     if (dv) {
       specs.push({ id: 'deltav', title: 'Velocity change of each run', unit: 'm/s', t: seeds, x: seeds, xLabel: 'seed',
         series: [{ label: 'Δv', color: SERIES[0], y: dv.data as Float32Array, points: true }],
-        pointLabel: (k) => `seed ${runs[k].seed} · ${runs[k].outcome}`, onPick: (k) => this.selectRun(k) });
+        pointLabel: (k) => `seed ${runs[k].seed} · ${runs[k].outcome}`, onPick: (k) => this.selectRun(k),
+        cursorIndex: () => Math.max(this.campaign?.selection ?? 0, 0) });
     }
     return specs;
   }
