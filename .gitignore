@@ -9,3 +9,4 @@ __pycache__/
 docs/book/_build/
 docs/book/examples/
 docs/book/_extra/
+.texture-cache/

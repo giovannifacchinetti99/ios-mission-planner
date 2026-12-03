@@ -1,0 +1,5 @@
+node_modules/
+dist/
+public/runs/
+public/gallery.json
+public/scenarios/
