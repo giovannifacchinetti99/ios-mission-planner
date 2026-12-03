@@ -19,9 +19,9 @@ from ios_mission_planner.gnc.guidance import command_rate, pointing_quaternion
 from ios_mission_planner.gnc.mission_manager import PHASE_LABELS, MissionManager, Phase
 from ios_mission_planner.gnc.navigation import RelativeNavigationFilter, relative_position_from_measurement
 from ios_mission_planner.gnc.sensors import Gyro, RelativeSensor, StarTracker
-from ios_mission_planner.illumination.eclipse import in_eclipse
+from ios_mission_planner.illumination.eclipse import illumination_fraction, in_eclipse
 from ios_mission_planner.illumination.lighting import port_lighting_timeline
-from ios_mission_planner.illumination.sun import julian_date_from_datetime, sun_direction
+from ios_mission_planner.illumination.sun import julian_date_from_datetime, sun_direction, sun_position
 from ios_mission_planner.linalg import cross3, norm3
 from ios_mission_planner.sim.config import SimulationConfig
 from ios_mission_planner.sim.docking import PortState, assess_contact, port_state
@@ -96,6 +96,14 @@ class SimulationResult:
         Whether the chief is in the shadow of the Earth.
     events : list of (time, phase, note)
         Phase changes and burns.
+    chief_state : numpy.ndarray, shape (n, 6)
+        True inertial position and velocity of the chief [km, km/s].
+    relative_position_covariance : numpy.ndarray, shape (n, 3, 3)
+        Covariance of the navigation estimate of the relative position,
+        LVLH [m^2].
+    illumination : numpy.ndarray
+        Fraction of the solar disc visible from the chief, with the
+        penumbra (see illumination.eclipse.illumination_fraction).
     outcome : str
         One of "docked", "contact out of limits", "collision", "aborted",
         "timeout".
@@ -147,6 +155,9 @@ class SimulationResult:
     config: SimulationConfig
     hold_positions: list = field(default_factory=list)
     contact_position: np.ndarray = None
+    chief_state: np.ndarray = None
+    relative_position_covariance: np.ndarray = None
+    illumination: np.ndarray = None
 
     @property
     def duration(self):
@@ -388,6 +399,8 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         "port_axis_misalignment": np.zeros(n_max), "port_roll_misalignment": np.zeros(n_max),
         "port_angular_rate": np.zeros(n_max),
         "sun_lvlh": np.zeros((n_max, 3)), "eclipse": np.zeros(n_max, dtype=bool),
+        "chief_state": np.zeros((n_max, 6)), "relative_position_covariance": np.zeros((n_max, 3, 3)),
+        "illumination": np.zeros(n_max),
     }
 
     mass_estimate = deputy.mass
@@ -399,6 +412,7 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
     command_rate_body = quaternion_to_rotation_matrix(q_command) @ (lvlh_rate * lvlh[2])
     delta_v = 0.0
     sun = sun_direction(jd0)
+    sun_km = sun_position(jd0)
     previous_port = None
     outcome, contact_state, contact = TIMEOUT, None, None
 
@@ -611,10 +625,14 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         log["port_angular_rate"][k] = ports.angular_rate
         if k % 60 == 0:
             sun = sun_direction(jd0 + t / 86400.0)
+            sun_km = sun_position(jd0 + t / 86400.0)
             if progress is not None:
                 progress(t, manager.phase)
         log["sun_lvlh"][k] = lvlh @ sun
         log["eclipse"][k] = in_eclipse(chief_state[:3], sun, env.r_eq)
+        log["chief_state"][k] = chief_state
+        log["relative_position_covariance"][k] = navigation.covariance[:3, :3]
+        log["illumination"][k] = illumination_fraction(chief_state[:3], sun_km, env.r_eq)
 
         if manager.finished:
             if manager.phase == Phase.ABORT:
@@ -650,6 +668,30 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
         hold_positions=[p.copy() for p in manager.hold_positions],
         contact_position=manager.contact_position.copy(),
     )
+
+
+def approach_geometry(config):
+    """
+    Hold points and position of the center of mass of the deputy at
+    contact, in the LVLH frame of the chief [m], as the mission manager
+    places them for a scenario.
+
+    Returns
+    -------
+    hold_positions : list of numpy.ndarray, shape (3,)
+    contact_position : numpy.ndarray, shape (3,)
+
+    Author: Giovanni Facchinetti, 2026
+    """
+
+    env, chief, deputy = config.environment, config.chief, config.deputy
+    n = np.sqrt(env.mu / (env.r_eq + chief.altitude_km) ** 3)
+    manager = MissionManager(
+        config.guidance, config.control, n, config.dt, deputy.thrusters.max_force / deputy.mass,
+        chief.port_position, chief.port_axis, deputy.port_position_body, deputy.port_axis_body,
+        deputy.roll_axis_body,
+    )
+    return [p.copy() for p in manager.hold_positions], manager.contact_position.copy()
 
 
 def build_truth(config):

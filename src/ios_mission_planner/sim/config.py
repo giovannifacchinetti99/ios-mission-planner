@@ -41,6 +41,25 @@ class EnvironmentConfig:
 
 
 @dataclass
+class SpacecraftShape:
+    """
+    Outer shape of a spacecraft, in its body axes: a box centred on the
+    center of mass and two flat solar wings, one on each side along
+    wing_axis. The simulation uses it where the geometry of the body
+    matters (the thruster plumes that reach the chief, the points a camera
+    recognizes on it), and the 3D viewer draws the same shape, so what is
+    seen is what was computed.
+    """
+
+    body_size: np.ndarray = _array(1.7, 1.8, 1.7)          # edges along the body x, y, z axes [m]
+    wing_axis: np.ndarray = _array(0.0, 0.0, 1.0)          # the wings extend along +- this axis
+    wing_normal: np.ndarray = _array(0.0, 1.0, 0.0)        # normal of the side with the cells
+    wing_length: float = 3.4                  # of each wing [m]
+    wing_width: float = 1.3
+    wing_gap: float = 0.5                     # between the body and the root of a wing [m]
+
+
+@dataclass
 class ChiefConfig:
     """
     The target. It is cooperative: it holds its attitude fixed in its own
@@ -58,6 +77,12 @@ class ChiefConfig:
     # true attitude of the chief with respect to its nominal, LVLH-fixed
     # one, as a rotation vector [rad]; unknown to the deputy
     attitude_error: np.ndarray = _array(0.0, 0.0, 0.0)
+    # mass properties, used by the dynamics of capture and of a tumbling
+    # chief; body axes are the LVLH axes when the chief is at its nominal
+    # attitude
+    mass: float = 400.0                       # [kg]
+    inertia: np.ndarray = _array(110.0, 95.0, 120.0)        # principal moments [kg m^2]
+    shape: SpacecraftShape = field(default_factory=SpacecraftShape)
 
 
 @dataclass
@@ -123,6 +148,10 @@ class DeputyConfig:
     sensors: SensorConfig = field(default_factory=SensorConfig)
     thrusters: ThrusterConfig = field(default_factory=ThrusterConfig)
     wheels: WheelConfig = field(default_factory=WheelConfig)
+    shape: SpacecraftShape = field(default_factory=lambda: SpacecraftShape(
+        body_size=np.array([0.96, 0.8, 0.8]), wing_axis=np.array([0.0, 0.0, 1.0]),
+        wing_normal=np.array([1.0, 0.0, 0.0]), wing_length=1.9, wing_width=0.7, wing_gap=0.25,
+    ))
 
 
 @dataclass

@@ -5,7 +5,13 @@ import numpy as np
 from ios_mission_planner.constants import J2_EARTH, MU_EARTH, R_EARTH
 from ios_mission_planner.dynamics.orbital.elements import ClassicalElements, cartesian_state_from_elements
 from ios_mission_planner.dynamics.relative.lvlh import lvlh_rotation
-from ios_mission_planner.illumination.eclipse import critical_beta, eclipse_fraction_circular, in_eclipse
+from ios_mission_planner.illumination.eclipse import (
+    SUN_RADIUS_KM,
+    critical_beta,
+    eclipse_fraction_circular,
+    illumination_fraction,
+    in_eclipse,
+)
 from ios_mission_planner.illumination.lighting import (
     beta_angle_history,
     intervals,
@@ -164,3 +170,64 @@ def test_beta_angle_history_stays_inside_its_bounds_and_oscillates():
     # the node regresses by about five degrees per day at this altitude and
     # inclination, so beta goes through several cycles in a year
     assert np.count_nonzero(np.diff(np.sign(beta))) >= 8
+
+
+def _visible_fraction_by_sampling(position, sun, radius, samples=40000, seed=3):
+    """Fraction of points of the solar disc whose line to the spacecraft misses the body."""
+
+    rng = np.random.default_rng(seed)
+    line = sun - position
+    distance = np.linalg.norm(line)
+    axis = line / distance
+    u = np.cross(axis, [0.0, 0.0, 1.0])
+    u /= np.linalg.norm(u)
+    v = np.cross(axis, u)
+    rho = SUN_RADIUS_KM * np.sqrt(rng.random(samples))
+    phi = 2.0 * np.pi * rng.random(samples)
+    points = sun + rho[:, None] * np.cos(phi)[:, None] * u + rho[:, None] * np.sin(phi)[:, None] * v
+
+    # segment from the spacecraft to each point against the sphere of the body
+    d = points - position
+    a = np.sum(d * d, axis=1)
+    b = 2.0 * d @ position
+    c = position @ position - radius**2
+    disc = b**2 - 4.0 * a * c
+    root = np.sqrt(np.maximum(disc, 0.0))
+    t1, t2 = (-b - root) / (2.0 * a), (-b + root) / (2.0 * a)
+    blocked = (disc > 0.0) & (((t1 > 0.0) & (t1 < 1.0)) | ((t2 > 0.0) & (t2 < 1.0)))
+    return 1.0 - blocked.mean()
+
+
+def test_illumination_fraction_limits_and_penumbra_against_ray_sampling():
+    sun = sun_position(julian_date(2026, 3, 20, 12))
+    s_hat = sun / np.linalg.norm(sun)
+    side = np.cross(s_hat, [0.0, 0.0, 1.0])
+    side /= np.linalg.norm(side)
+
+    assert illumination_fraction(RADIUS * s_hat, sun, R_EARTH) == 1.0
+    assert illumination_fraction(-RADIUS * s_hat, sun, R_EARTH) == 0.0
+
+    # along a circle through the shadow, the fraction falls from 1 to 0
+    # around the edge of the cylindrical shadow and matches a direct count
+    # of the rays from the spacecraft to the solar disc that miss the Earth
+    angles = np.deg2rad(np.linspace(105.0, 125.0, 4001))
+    positions = RADIUS * (np.cos(angles)[:, None] * s_hat + np.sin(angles)[:, None] * side)
+    fraction = illumination_fraction(positions, sun, R_EARTH)
+    assert np.all(np.diff(fraction) <= 1e-12)
+    partial = (fraction > 0.0) & (fraction < 1.0)
+    assert partial.any()
+
+    for level in (0.15, 0.5, 0.85):
+        k = np.argmin(np.abs(fraction - level))
+        assert abs(_visible_fraction_by_sampling(positions[k], sun, R_EARTH) - fraction[k]) < 0.01
+
+    # the half-light point lies on the edge of the cylinder of in_eclipse,
+    # within the angle the Sun subtends
+    k = np.argmin(np.abs(fraction - 0.5))
+    edge = np.flatnonzero(in_eclipse(positions, s_hat, R_EARTH))[0]
+    assert abs(angles[k] - angles[edge]) < np.deg2rad(0.6)
+
+    # crossing the penumbra takes some ten seconds in low Earth orbit
+    rate = np.sqrt(MU_EARTH / RADIUS**3)
+    duration = np.ptp(angles[partial]) / rate
+    assert 5.0 < duration < 20.0

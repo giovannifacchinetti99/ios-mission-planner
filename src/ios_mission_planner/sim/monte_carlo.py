@@ -146,6 +146,8 @@ def _run_one(arguments):
         "final_navigation_error": float(np.linalg.norm(estimate_error[-1])),
         "trajectory": result.relative_state[::trajectory_step, :3].copy(),
         "trajectory_time": result.t[::trajectory_step].copy(),
+        "trajectory_attitude": result.body_to_lvlh[::trajectory_step].copy(),
+        "trajectory_phase": result.phase[::trajectory_step].copy(),
         "supervisor_events": [event for event in result.events if event[2].startswith("supervisor")],
     }
 
@@ -222,6 +224,16 @@ class MonteCarloResult:
     supervisor_events : list of list
         Events recorded by the supervisor in each run, (time, phase,
         note); empty lists when the campaign had no supervisor.
+    trajectory_attitudes : list of numpy.ndarray
+        True rotation from the body frame of the deputy to the LVLH
+        frame, at the samples of the trajectories, shape (m, 3, 3).
+    trajectory_phases : list of numpy.ndarray
+        Mission phase at the samples of the trajectories.
+    base : SimulationConfig
+        The base scenario of the campaign.
+    dispersions : Dispersions
+        The dispersions of the campaign: with base and a seed, they
+        rebuild any run.
 
     Author: Giovanni Facchinetti, 2026
     """
@@ -241,6 +253,10 @@ class MonteCarloResult:
     trajectory_times: list = field(repr=False)
     limits: dict = field(default_factory=dict)
     supervisor_events: list = field(default_factory=list, repr=False)
+    trajectory_attitudes: list = field(default_factory=list, repr=False)
+    trajectory_phases: list = field(default_factory=list, repr=False)
+    base: object = field(default=None, repr=False)
+    dispersions: object = field(default=None, repr=False)
 
     @property
     def n_runs(self):
@@ -364,4 +380,8 @@ def run_monte_carlo(base, dispersions=None, n_runs=100, first_seed=1, workers=1,
             "angular rate [deg/s]": limits.angular_rate_deg_s,
         },
         supervisor_events=[run["supervisor_events"] for run in runs],
+        trajectory_attitudes=[run["trajectory_attitude"] for run in runs],
+        trajectory_phases=[run["trajectory_phase"] for run in runs],
+        base=base,
+        dispersions=dispersions,
     )
