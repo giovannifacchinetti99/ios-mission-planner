@@ -3,3 +3,4 @@ dist/
 public/runs/
 public/gallery.json
 public/scenarios/
+public/defaults.json
