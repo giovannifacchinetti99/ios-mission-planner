@@ -59,11 +59,8 @@ sensors with their errors, a navigation filter, the guidance of the
 approach from hold point to hold point, a regulator and a predictive
 controller, thrusters that deliver pulses and wheels that saturate. It is
 the part in which the models of the previous five are made to work at the
-same time. Its last chapters extend the loop at both ends: back to a
-parking orbit tens of kilometres away, with GNSS navigation and Lambert
-targeting; forward past first contact, through the plumes on the chief and
-the capture to the hard dock; and to a target that tumbles, measured by a
-camera.
+same time, from the first hold point, kilometres behind the chief, to the
+first contact of the ports.
 
 Part VII, *Mission analysis*, looks at the mission as a whole. It builds
 the propellant budget with its margins, flies the closed-loop simulation
@@ -72,12 +69,33 @@ success, finds when the docking port is in the light, assembles all of it
 into a report with a verdict, and tests the tools on a real proximity
 event reconstructed from public data.
 
-Part VIII, *Visualization and the replay platform*, describes the viewer
-that replays a simulation in three dimensions over the real Earth, and the
-platform around it: replay files that carry their scenario and the version
-of the code, the command that reproduces them, the gallery of the website
-that the continuous integration verifies, and the server that runs new
-missions. The gallery is at <a href="replay/index.html">replay/</a>.
+Part VIII, *Visualization*, describes the viewer that replays a simulation
+in three dimensions: the two spacecraft in the frame of the chief, the real
+Earth below them at the epoch of the run, and what the guidance and the
+navigation knew, drawn where it acted.
+
+Part IX, *Failures and supervision*, injects the failures that the chain of
+Part VI cannot see, because they corrupt what the software believes rather
+than what the hardware does, and adds a second layer of logic, independent
+of the first, that watches what the first has lost.
+
+Part X, *Extending the closed loop*, removes the simplifications that the
+closed loop of Part VI made on purpose. It adds the gravity of the Sun and
+the Moon and the pressure of sunlight, with the attitude of the chief as a
+state of its own. It starts the loop earlier, on the parking orbit tens of
+kilometres behind the chief, with GNSS navigation and Lambert targeting. It
+continues it past first contact, through the plumes of the thrusters on the
+chief and the capture to the hard dock. It replaces the cooperative chief
+with one that tumbles, measured by a camera. Its last chapter flies the
+complete mission, from the parking orbit to the hard dock with every model
+on, and checks it against the analysis of Part VII.
+
+Part XI, *Reproducing a mission*, describes the platform that makes every
+run of the book something anyone can open, check and run again: replay
+files that carry their scenario and the version of the code, the command
+that reproduces them, the gallery of the website that the continuous
+integration verifies, and the server that runs new missions. The gallery is
+at <a href="replay/index.html">replay/</a>.
 
 Each chapter depends only on the chapters before it, and each begins by
 saying what it takes from them.

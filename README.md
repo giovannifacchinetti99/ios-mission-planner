@@ -40,15 +40,17 @@ The package and the examples follow the order of the book. The notebooks under `
 
 | Part | Topic | Package | Notebooks |
 | --- | --- | --- | --- |
-| I | Two-body motion, orbital elements, J2 and drag; the Sun, the Moon and the pressure of sunlight | `dynamics.orbital` | 01, 23 |
+| I | Two-body motion, orbital elements, J2 and drag | `dynamics.orbital` | 01 |
 | II | Relative motion: Clohessy-Wiltshire, eccentric chief, relative orbital elements under J2, differential drag | `dynamics.relative` | 02 to 05 |
 | III | Impulsive maneuvers, two-impulse targeting, rocket equation, low thrust with pygmo optimization | `dynamics.orbital`, `dynamics.relative`, `budget` | 06, 07 |
 | IV | Keep-out zones, passive safety, approach corridors, collision probability | `safety` | 08, 09 |
 | V | Attitude dynamics and control, TRIAD and Wahba determination, MEKF, target pointing | `dynamics.attitude` | 10 to 13 |
-| VI | Closed-loop simulation of approach and docking: six-degree-of-freedom truth model, sensors, relative navigation filter, hold points, two-impulse transfer, glideslope, LQR and model predictive control, pulsed thrusters, reaction wheels and momentum management, collision avoidance maneuver; the far range from a parking orbit with GNSS navigation and Lambert targeting; plume impingement and capture to the hard dock; a tumbling target measured by a camera (perspective-n-point) with synchronized guidance | `sim`, `gnc` | 14, 15, 24 to 26 |
-| VII | Mission budget with margins, Monte Carlo campaigns of the closed loop, illumination and lighting windows of the docking port, automated reports, a real proximity event reconstructed from public data | `budget`, `sim`, `illumination`, `report` | 16 to 20 |
-| VIII | 3D viewer over the real Earth, replay files that carry their scenario and code version, reproduction, the gallery checked by CI, the simulation server | `viz`, `replay`, `server`, `web/` | 21, 27 |
+| VI | Closed-loop simulation of approach and docking: six-degree-of-freedom truth model, sensors, relative navigation filter, hold points, two-impulse transfer, glideslope, LQR and model predictive control, pulsed thrusters, reaction wheels and momentum management, collision avoidance maneuver | `sim`, `gnc` | 14, 15 |
+| VII | Mission budget with margins, Monte Carlo campaigns of the closed loop, illumination, eclipses and the penumbra, lighting windows of the docking port, automated reports, a real proximity event reconstructed from public data | `budget`, `sim`, `illumination`, `report` | 16 to 20 |
+| VIII | 3D viewer over the real Earth, with the guidance and the navigation drawn where they act | `viz`, `web/` | 21 |
 | IX | Failures that corrupt what the software believes (biased velocity and attitude estimates, late braking) and an independent supervisor plugged into the simulation | `sim` | 22 |
+| X | Extending the closed loop: the Sun, the Moon and the pressure of sunlight with the attitude of the chief; the far range from a parking orbit with GNSS navigation and Lambert targeting; plume impingement and capture to the hard dock; a tumbling target measured by a camera (perspective-n-point) with synchronized guidance; the complete mission from the parking orbit to the hard dock | `dynamics.orbital`, `sim`, `gnc` | 23 to 27 |
+| XI | Reproducing a mission: replay files that carry their scenario and code version, reproduction, the gallery checked by CI, the simulation server | `replay`, `server`, `web/` | 28 |
 
 ## Installation
 

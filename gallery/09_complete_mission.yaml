@@ -1,0 +1,17 @@
+title: The complete mission
+description: >-
+  From a parking orbit 70 km behind and 6 km below the chief to the hard dock,
+  with every model on: GNSS navigation and Lambert targeting at far range, the
+  gravity of the Sun and the Moon and the pressure of sunlight, the plumes of
+  the servicer on the chief, a hold at the last hold point until the docking
+  port is lit, and the capture after first contact.
+order: 9
+tags: [far range, srp, third body, plume impingement, lighting, capture]
+config:
+  seed: 5
+  max_duration: 40000.0
+  far_range: {enabled: true}
+  environment: {solar_radiation_pressure: true, third_body: true}
+  deputy: {thrusters: {plume_impingement: true}}
+  guidance: {lighting_gate: true}
+  capture: {enabled: true}

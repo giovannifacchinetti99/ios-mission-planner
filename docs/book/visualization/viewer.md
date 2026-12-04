@@ -7,9 +7,11 @@ Earth below at the epoch of the run, the Sun where it was, the deputy
 turning, firing and closing in as the simulation computed, with what the
 guidance and the navigation knew drawn where it acted.
 
-The viewer adds no result. It displays the replay of a run (see
-{doc}`platform`) and computes nothing of its own, so what it shows is exactly
-as right as the simulation behind it. Its purpose is to make the behaviour of
+The viewer adds no result. It displays the replay of a run, the time
+histories of a simulation written into a single file with its scenario (the
+file and the platform around it are the subject of
+{doc}`../reproduction/platform`), and computes nothing of its own, so what it
+shows is exactly as right as the simulation behind it. Its purpose is to make the behaviour of
 the whole system visible at once, which no single plot does, and to show a
 mission to someone who will not read the plots.
 
@@ -68,16 +70,17 @@ rebuilds the textures, for another day if wanted.
 
 **The light.** The Sun is in its direction of the simulated epoch, and its
 light fades through the penumbra with the fraction of its disc in view, from
-the conical shadow model. The spacecraft cast shadows on each other, the
+the conical shadow model of {doc}`../mission/illumination`. The spacecraft cast shadows on each other, the
 Earth lights them from below in proportion to its lit fraction, and their
 insulation and panels reflect it.
 
 **The spacecraft.** Their boxes and wings have the dimensions of the
-configured shapes, which the plume model and the camera of the tumbling
-target use too; the details (insulation, radiators, docking mechanisms with
-their petals and latches, the sensor head, the thruster nozzles where the
-thruster layout puts them) make them read as spacecraft. During a capture
-the ring of the deputy moves with the stroke of its platform.
+configured shapes; the details (insulation, radiators, docking mechanisms
+with their petals and latches, the sensor head, the thruster nozzles) make
+them read as spacecraft. When a replay carries the extensions of Part X, the
+viewer draws them too: the nozzles where the thruster layout of
+{doc}`../extended/contact` puts them, and, during a capture, the ring of the
+deputy moving with the stroke of its platform.
 
 **Guidance and navigation.** The trajectory is coloured by phase. The
 approach corridor and the corridor of the abort logic are drawn at the port.
@@ -85,8 +88,9 @@ The green ellipsoid is the three-sigma uncertainty of the navigation
 estimate, from the position covariance of the filter. The cyan outline is
 the commanded attitude. The line of sight of the relative sensor is green
 while it measures and red while it does not, and its field of view is drawn
-from the sensor. For a tumbling target, a green outline shows its estimated
-attitude, and the sensor view marks the keypoints that the camera detected.
+from the sensor. For the tumbling target of {doc}`../extended/tumbling`, a
+green outline shows its estimated attitude, and the sensor view marks the
+keypoints that the camera detected.
 In the sensor view, *Save frame and label* writes the image of the camera,
 rendered at its own resolution and focal length, with a JSON label holding
 the true pose of the target in the camera frame and the pixels of its
@@ -94,8 +98,8 @@ keypoints: a labelled synthetic image of the kind a keypoint detector is
 trained on (see the companion project ios-pose-estimation), taken from the
 same scene that the closed loop flew. A unit test of the viewer checks that
 these labels put the keypoints where the simulated camera detected them.
-The plumes come out of the nozzles that fire, and an arrow shows the force
-of the plumes on the chief when it is modelled.
+The plumes come out of the nozzles that fire, and an arrow shows their
+force on the chief when it is modelled ({doc}`../extended/contact`).
 
 **The timeline and the plots.** The timeline shows the phases, the events
 (burns, phase changes, aborts, supervisor actions, capture), the intervals
@@ -117,7 +121,7 @@ around the Earth with the ground track.
 **A campaign.** The replay of a Monte Carlo campaign draws every run, coloured
 by its outcome, with the conditions at contact of all runs and the velocity
 change of each; any run can be selected and played, and rebuilt at full
-resolution from its seed (see {doc}`platform`).
+resolution from its seed (see {doc}`../reproduction/platform`).
 
 ## In the code
 

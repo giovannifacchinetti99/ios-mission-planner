@@ -99,6 +99,55 @@ reference mission the second motion is the faster, about five degrees per
 day, and the beta angle oscillates with a period of about two months,
 within limits set by the sum of the inclination and of the obliquity.
 
+## The penumbra
+
+The cylinder treats the Sun as a point. It is a disc half a degree across,
+and the shadow of the Earth is really two cones: the umbra, where the Earth
+hides the whole disc, and around it the penumbra, where it hides part of
+it. Seen from the spacecraft, the Sun and the Earth are two discs of
+apparent radii
+
+$$
+a = \arcsin\frac{R_\odot}{\lVert\vect s - \vect r\rVert}, \qquad
+b = \arcsin\frac{R}{r},
+$$
+
+a quarter of a degree and 68 degrees at 500 km, whose centers are the angle
+$c$ apart, with $\cos c = -\vect r\cdot(\vect s - \vect r)/(r\,\lVert\vect
+s - \vect r\rVert)$. The spacecraft is in full light when $c \ge a + b$ and
+in the umbra when $c \le b - a$. In between, the fraction of the solar disc
+that it sees is one minus the area of the intersection of the two discs,
+divided by the area of the solar disc. Over a region a quarter of a degree
+wide the limb of the Earth is almost straight, so the intersection can be
+taken in the plane, as that of two circles of radii $a$ and $b$ at the
+distance $c$:
+
+$$
+\nu = 1 - \frac{a^2\arccos(x/a) + b^2\arccos\left((c - x)/b\right) -
+c\,y}{\pi a^2}, \qquad x = \frac{c^2 + a^2 - b^2}{2c}, \quad y =
+\sqrt{a^2 - x^2}.
+$$
+
+The penumbra is thin. When the Sun is in the orbit plane it sets behind the
+limb of the Earth at the rate at which the spacecraft turns about the
+Earth, so its disc disappears in the time the orbit takes to turn by its
+diameter,
+
+$$
+\Delta t = \frac{2a}{n},
+$$
+
+8.4 seconds at 500 km. At a larger beta angle the Sun sets obliquely and the
+penumbra lasts longer. The edge of the cylinder is where the center of the
+Sun sets, in the middle of the penumbra, where half of the disc is hidden:
+the cylinder misplaces each half of the penumbra by a few seconds but gets
+the duration of the eclipse right to a fraction of a second. For the timing
+of an approach the cylinder is therefore enough. The penumbra matters to
+what responds to the light itself: a camera, whose target dims over those
+seconds instead of switching off, and the pressure of sunlight, which
+{doc}`../extended/third_body` adds to the orbits of both spacecraft and
+which an integrator should not see as a step.
+
 ## The lighting of a docking port
 
 The port of the chief is fixed in the LVLH frame. In that frame the Sun is
@@ -166,7 +215,8 @@ implement the series, `orbit_normal` gives the normal of an orbit plane and
 `beta_angle` the beta angle. In `illumination/eclipse.py`, `in_eclipse`
 applies the cylindrical shadow to one position or to an array,
 `eclipse_fraction_circular` is the closed form and `critical_beta` the
-angle above which there is no eclipse.
+angle above which there is no eclipse. `illumination_fraction` is the
+conical model, the fraction of the solar disc in view.
 
 In `illumination/lighting.py`, `port_lighting_timeline` propagates a
 circular orbit, with the node drifting at the $J_2$ rate, and returns a
@@ -176,8 +226,9 @@ the beta angle and the favourable intervals; its method `favourable_for`
 answers the go/no-go question for a given start and duration.
 `beta_angle_history` follows the beta angle over a long span.
 
-The simulation uses the same functions: it records the direction of the Sun
-and the eclipse at every step, and, with the option `lighting_gate` of the
+The simulation uses the same functions: it records the direction of the Sun,
+the eclipse and the fraction of the Sun in view at every step, and, with the
+option `lighting_gate` of the
 guidance configuration, it holds the deputy at the last hold point until
 `favourable_for` gives the go.
 
@@ -186,7 +237,9 @@ guidance configuration, it holds the deputy at the last hold point until
 {doc}`../examples/18_illumination_analysis/illumination_analysis` checks
 the direction of the Sun against the equinoxes and the solstices of 2026,
 compares the closed form of the eclipse with a direct count along the
-orbit, follows the beta angle and the eclipse duration of the reference
+orbit, checks the conical model of the penumbra against rays traced from the
+spacecraft to the solar disc and its duration against $2a/n$, follows the
+beta angle and the eclipse duration of the reference
 orbit over a year, builds the lighting timeline of the port and its
 windows, shows how the windows change over four months and disappear around
 a peak of the beta angle, and flies the final approach with and without the

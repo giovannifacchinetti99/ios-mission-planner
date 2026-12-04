@@ -306,5 +306,53 @@
    1.0
   ],
   "success_rate": 1.0
+ },
+ "09_complete_mission": {
+  "abort_reason": null,
+  "contact": [
+   {
+    "limit": 0.1,
+    "name": "lateral misalignment [m]",
+    "ok": true,
+    "value": 0.000922223313642462
+   },
+   {
+    "limit": [
+     0.05,
+     0.1
+    ],
+    "name": "axial speed [m/s]",
+    "ok": true,
+    "value": 0.07558191935057192
+   },
+   {
+    "limit": 0.04,
+    "name": "lateral speed [m/s]",
+    "ok": true,
+    "value": 8.391027284900038e-05
+   },
+   {
+    "limit": 4.0,
+    "name": "angular misalignment [deg]",
+    "ok": true,
+    "value": 0.006689253501623022
+   },
+   {
+    "limit": 4.0,
+    "name": "roll misalignment [deg]",
+    "ok": true,
+    "value": 0.0010302501490904923
+   },
+   {
+    "limit": 0.2,
+    "name": "angular rate [deg/s]",
+    "ok": true,
+    "value": 0.00033956914596327696
+   }
+  ],
+  "duration": 17247.0,
+  "outcome": "docked",
+  "propellant": 0.8986824237267399,
+  "total_delta_v": 12.152089287859306
  }
 }

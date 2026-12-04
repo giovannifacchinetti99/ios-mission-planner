@@ -13,4 +13,4 @@ docs/book/_extra/
 
 # outputs of the example notebooks
 examples/**/*.iosr
-examples/27_replay_platform/near_hold.yaml
+examples/28_replay_platform/near_hold.yaml

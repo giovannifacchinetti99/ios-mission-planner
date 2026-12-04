@@ -10,7 +10,7 @@ before a number is trusted.
 The gravity model is a point mass plus the $J_2$ term. Higher harmonics of
 the gravity field are not modelled. The attraction of the Sun and the Moon
 and the pressure of sunlight are available in the extended truth model
-({doc}`foundations/third_body`) but off in the reference mission: for the
+({doc}`extended/third_body`) but off in the reference mission: for the
 relative motion of two spacecraft a few kilometres apart they are small
 compared with $J_2$ and with differential drag, and the notebook of that
 chapter measures it. Their ephemerides are low-precision series, the
@@ -90,12 +90,14 @@ The closed-loop simulation assumes by default a cooperative chief. It holds
 its attitude fixed in its own LVLH frame, apart from a constant error, it does
 not maneuver, and its orbit is known on board without error, so the LVLH
 frame used by the on-board functions is the true one. A tumbling chief
-({doc}`gnc/tumbling`) is a free rigid body, measured by a camera from
+({doc}`extended/tumbling`) is a free rigid body, measured by a camera from
 keypoints projected from its true geometry, with Gaussian pixel errors and
 random losses but without the failures of a real detector (outliers,
 symmetric ambiguities, lighting); the guidance synchronizes with it from the
 last hold point only, and the approach to that point treats it as
-cooperative.
+cooperative. The deputy of the reference mission follows a target turning at
+up to about 0.8 degrees per second, a limit set by the torque of its wheels
+during the spin-up at the last hold point.
 
 The relative sensor measures the range and the direction of a target on the
 chief. It does not measure the relative attitude: the deputy aligns its port
@@ -113,7 +115,7 @@ mid-course burns; neither uses a more accurate model.
 
 The thrusters are a set of independent on-off thrusters along the body
 axes, with a minimum impulse bit, scale and alignment errors and a center
-of mass offset. When plume impingement is simulated ({doc}`gnc/contact`) they
+of mass offset. When plume impingement is simulated ({doc}`extended/contact`) they
 sit in balanced pairs and their plumes push on the chief, in the
 free-molecular, far-field limit, with full accommodation and no shadowing of
 one part of the chief by another; contamination is not modelled, and the
@@ -130,18 +132,27 @@ as much until the burn ends; the mid-course corrections absorb the
 consequence.
 
 By default the simulation ends at first contact. With capture enabled
-({doc}`gnc/contact`) it continues through latching, attenuation and
+({doc}`extended/contact`) it continues through latching, attenuation and
 retraction, with a linear spring-damper interface whose parameters are
-representative of a small mechanism, not those of a specific one, and the
-orbital motion neglected over the minute it takes. The limits on the
-conditions at contact are representative values too. Contact anywhere but
+representative of a small passive mechanism, not those of a specific one,
+and the orbital motion neglected over the minute it takes. The limits on the
+conditions at contact are representative values too, and they do not agree
+with the capture model: its platform latches only above 6.9 cm/s, inside the
+box of closing speeds from 5 to 10 cm/s that the limits accept, so a contact
+counted as within the limits can rebound when capture is simulated. Contact anywhere but
 between the two ports, a solar array touching the chief for example, is not
 detected.
 
-The far range ({doc}`gnc/far_range`) navigates with a GNSS position whose
-error is a Gauss-Markov process, without the outages and the multipath of a
-real receiver, and guides with two-body solutions; its corrections absorb
-what they ignore.
+The far range ({doc}`extended/far_range`) navigates with a GNSS position
+whose error is a Gauss-Markov process, without the outages and the multipath
+of a real receiver, and guides with two-body solutions; its corrections
+absorb what they ignore. The filter is given the white noise equivalent to
+the correlated error of the receiver, which keeps its covariance honest but
+pessimistic, by about a factor of two in standard deviation; estimating that
+error as a state of the filter would remove the pessimism. The relative
+measurement uses the absolute position of the deputy and the orbit of the
+chief known without error, not a differential solution between two
+receivers.
 
 The collision avoidance maneuver is a single burn of fixed size along the
 port axis. Its safety is verified on the cases shown, not proven for every
@@ -173,6 +184,12 @@ and applies to one mission architecture. Its verdict depends on thresholds
 supplied in the scenario. The mission analysis report is as good as the
 simulation, the campaign and the lighting analysis that it summarizes.
 
+The complete mission ({doc}`extended/complete_mission`) is flown with a
+cooperative chief and without injected failures, and its campaign has 24
+runs: it bounds the probability of a hard dock from below at 86 percent,
+not more. Its budget is built with the margins above, which it shows to be
+insufficient for the mission as flown; the margins are not changed by it.
+
 ## Visualization
 
 The viewer plays back the true state and the on-board estimates that a
@@ -182,7 +199,7 @@ models of real vehicles. The Earth is placed exactly, but its rotation
 neglects polar motion, precession and nutation and the difference between UT1
 and UTC, a fraction of a kilometre on the ground; its clouds are those of the
 day of the reference epoch, whatever the epoch of the run. The tolerances of
-a reproduction (see {doc}`visualization/platform`) are chosen, not derived.
+a reproduction (see {doc}`reproduction/platform`) are chosen, not derived.
 
 ## The real case study
 

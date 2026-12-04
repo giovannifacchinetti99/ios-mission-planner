@@ -114,6 +114,10 @@ of the book. The force, the mass flow and the torques are parameters of the
 integrator, changed between steps and constant within a step, which is
 exactly how a digital controller acts on a continuous system.
 
+Part X extends this model without changing it when its extensions are off:
+{doc}`../extended/third_body` adds the gravity of the Sun and the Moon, the
+pressure of sunlight and the attitude of the chief.
+
 ## Sensors
 
 Three sensors feed the navigation.
@@ -227,7 +231,9 @@ lateral speed across the axis, the closing speed along it, the angle
 between the two axes, the roll about the axis and the relative angular
 rate. Each is compared with its limit. The closing speed has a lower limit
 as well as an upper one, because the mechanism needs a minimum speed to
-capture.
+capture. What happens after first contact, the capture and the hard dock, is
+the subject of {doc}`../extended/contact`, which also computes that minimum
+speed for a given mechanism.
 
 The simulation can end in three other ways. If a collision avoidance
 maneuver is commanded, described in {doc}`guidance_control`, the run ends
