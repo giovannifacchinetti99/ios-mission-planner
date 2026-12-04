@@ -149,6 +149,7 @@ def _run_one(arguments):
         "trajectory_attitude": result.body_to_lvlh[::trajectory_step].copy(),
         "trajectory_phase": result.phase[::trajectory_step].copy(),
         "supervisor_events": [event for event in result.events if event[2].startswith("supervisor")],
+        "capture_outcome": result.capture.outcome if result.capture is not None else None,
     }
 
 
@@ -234,6 +235,9 @@ class MonteCarloResult:
     dispersions : Dispersions
         The dispersions of the campaign: with base and a seed, they
         rebuild any run.
+    capture_outcomes : list
+        Outcome of the capture of each run ("hard docked" or "rebound"),
+        None for a run without capture or without contact.
 
     Author: Giovanni Facchinetti, 2026
     """
@@ -257,6 +261,7 @@ class MonteCarloResult:
     trajectory_phases: list = field(default_factory=list, repr=False)
     base: object = field(default=None, repr=False)
     dispersions: object = field(default=None, repr=False)
+    capture_outcomes: list = field(default_factory=list)
 
     @property
     def n_runs(self):
@@ -382,6 +387,7 @@ def run_monte_carlo(base, dispersions=None, n_runs=100, first_seed=1, workers=1,
         supervisor_events=[run["supervisor_events"] for run in runs],
         trajectory_attitudes=[run["trajectory_attitude"] for run in runs],
         trajectory_phases=[run["trajectory_phase"] for run in runs],
+        capture_outcomes=[run["capture_outcome"] for run in runs],
         base=base,
         dispersions=dispersions,
     )
