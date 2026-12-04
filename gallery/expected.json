@@ -54,7 +54,7 @@
     "limit": 0.1,
     "name": "lateral misalignment [m]",
     "ok": true,
-    "value": 0.0013312528195196553
+    "value": 0.0005915297638843696
    },
    {
     "limit": [
@@ -63,37 +63,37 @@
     ],
     "name": "axial speed [m/s]",
     "ok": true,
-    "value": 0.07568551343167498
+    "value": 0.0751896789649878
    },
    {
     "limit": 0.04,
     "name": "lateral speed [m/s]",
     "ok": true,
-    "value": 0.0002308881292449024
+    "value": 0.00044033455916105314
    },
    {
     "limit": 4.0,
     "name": "angular misalignment [deg]",
     "ok": true,
-    "value": 0.0036660958328445293
+    "value": 0.002933019190440482
    },
    {
     "limit": 4.0,
     "name": "roll misalignment [deg]",
     "ok": true,
-    "value": 0.0023452990492942496
+    "value": 0.0008356114043251535
    },
    {
     "limit": 0.2,
     "name": "angular rate [deg/s]",
     "ok": true,
-    "value": 0.0003747083571142599
+    "value": 0.00020012495586773746
    }
   ],
-  "duration": 13497.0,
+  "duration": 13557.0,
   "outcome": "docked",
-  "propellant": 0.839755014451498,
-  "total_delta_v": 11.353164311688861
+  "propellant": 0.8627289228483903,
+  "total_delta_v": 11.66460336825032
  },
  "03_tumbling_target": {
   "abort_reason": null,

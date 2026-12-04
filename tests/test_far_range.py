@@ -64,5 +64,10 @@ def test_the_far_range_brings_the_deputy_from_its_parking_orbit_to_docking():
     far = np.isin(result.phase, [int(Phase.PHASING), int(Phase.HOMING)])
     error = np.linalg.norm(result.relative_state[far, :3] - result.relative_estimate[far, :3], axis=1)
     assert np.percentile(error, 95) < 30.0
+    # and the covariance is honest: the error of the receiver is correlated over
+    # minutes, and a filter that took each measurement as independent would
+    # shrink its bound far below the error it cannot see
+    axes_error = result.relative_state[far, :3] - result.relative_estimate[far, :3]
+    assert np.mean(np.all(np.abs(axes_error) <= 3.0 * result.relative_std[far, :3], axis=1)) > 0.99
     # the velocity change of the far range is a few metres per second
     assert 2.0 < result.delta_v_by_phase()["homing to S1"] < 10.0

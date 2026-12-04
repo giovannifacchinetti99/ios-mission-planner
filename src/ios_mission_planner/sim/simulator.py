@@ -436,6 +436,14 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
     if far_range.enabled:
         gnss = GnssReceiver(far_range.gnss_position_std, far_range.gnss_correlation_time, rng)
         gnss_steps = max(1, int(round(far_range.gnss_period / dt)))
+        # the error of the receiver is correlated over minutes, far longer
+        # than the period of the updates, and the filter assumes independent
+        # measurements: it is given the variance of the white noise with the
+        # same power at low frequency, 2 tau / period times the variance of
+        # the error, so that it does not average away an error that does
+        # not average out
+        gnss_variance = far_range.gnss_position_std**2 * max(
+            1.0, 2.0 * far_range.gnss_correlation_time / far_range.gnss_period)
     momentum_manager = None
     if deputy.wheels.desaturation_enabled:
         momentum_manager = MomentumManager(
@@ -640,7 +648,7 @@ def simulate(config=None, truth=None, progress=None, supervisor=None):
                 and np.sqrt(navigation.state[:3] @ navigation.state[:3]) > far_range.handover_range):
             measured = gnss.measure(deputy_state[:3], far_range.gnss_period, rng)
             navigation.update(lvlh @ (measured - chief_state[:3]) * 1e3,
-                              np.eye(3) * far_range.gnss_position_std**2, gate=nav_cfg.innovation_gate)
+                              np.eye(3) * gnss_variance, gate=nav_cfg.innovation_gate)
 
         estimate = navigation.state
         estimate_std = np.sqrt(np.diag(navigation.covariance))
